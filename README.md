@@ -38,6 +38,7 @@ Defaults live in `gen/config.mjs`; override with env vars at gen time:
 | --- | --- | --- |
 | `SISTER_URL` | `https://blaises-mini.tail2b35ba.ts.net:10000/` | header/footer/home link to the Mindustry wiki |
 | `SITE_URL` | `https://blaises-mini.tail2b35ba.ts.net:10000/factorio/` | canonical/meta URLs, sitemap |
+| `BASE_PATH` | `/factorio` | path prefix every root-relative link is written under (`''` for the root) |
 | `FACTORIO_VERSION` | latest stable headless | pin a version |
 
 ## Hosting
