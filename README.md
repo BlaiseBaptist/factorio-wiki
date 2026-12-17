@@ -37,6 +37,7 @@ Defaults live in `gen/config.mjs`; override with env vars at gen time:
 | var | default | use |
 | --- | --- | --- |
 | `SISTER_URL` | `https://mindustry.tail2b35ba.ts.net/` | header/footer/home link to the Mindustry wiki |
+| `SHAPEZ_URL` | `https://shapez.tail2b35ba.ts.net/` | header/footer/home link to the shapez.io wiki |
 | `SITE_URL` | `https://factorio.tail2b35ba.ts.net` | canonical/meta URLs, sitemap |
 | `BASE_PATH` | `''` | path prefix every root-relative link is written under (`''` for the root) |
 | `FACTORIO_VERSION` | latest stable headless | pin a version |
@@ -69,12 +70,11 @@ Space Age labelling comes from the locale file that defines a name (first mod wi
 
 Tailscale can't make subdomains under one machine's name, so each wiki has its own
 userspace `tailscaled` node on blaises-mini (`hosting/com.blaise.tailscaled-<name>.plist`).
-Every node's Funnel, plus the older <https://blaises-mini.tail2b35ba.ts.net:10000>
-Funnel, points at one nginx proxy on `127.0.0.1:8740`
+Every node's Funnel points at one nginx proxy on `127.0.0.1:8740`
 ([hosting/nginx.conf](hosting/nginx.conf)). nginx picks the backend by `Host` (or
-`X-Forwarded-Host`). Anything that isn't Factorio or shapez goes to Mindustry, so
-the :10000 URL keeps working, and its old `/factorio/` and `/shapez/` paths redirect
-to the new names. Request headers pass through untouched, so the Mindustry
+`X-Forwarded-Host`). Anything that isn't Factorio or shapez goes to Mindustry.
+blaises-mini itself runs no public Funnel. Every wiki links to the other two from
+its header and footer. Request headers pass through untouched, so the Mindustry
 blueprint admin check still sees `Tailscale-User-Login`.
 
 To add a wiki: serve it on its own port, add a `map` line in nginx.conf, copy a

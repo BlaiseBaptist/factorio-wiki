@@ -8,7 +8,7 @@ import { buildModel, MODS, KINDS, normalizeRaw, fmtSI, fmtNum, techCost, evalFor
 import { computeStats, FIELDS, fmtField, KIND_COLS, sortValue } from './stats.mjs';
 import { fetchIcons } from './icons.mjs';
 import { buildCalcData } from './calcdata.mjs';
-import { SISTER_URL, SITE_URL, SISTER_NAME, BASE_PATH } from './config.mjs';
+import { SISTERS, SITE_URL, BASE_PATH } from './config.mjs';
 import { rebaseTree } from './rebase.mjs';
 
 const t0 = Date.now();
@@ -112,10 +112,10 @@ function page({ title, body, crumbs = [], desc = '', path: p = '/', scripts = []
 <link rel="canonical" href="${esc(SITE_URL + p)}"><meta property="og:title" content="${esc(full)}"><meta property="og:site_name" content="Factorio Wiki"><meta property="og:url" content="${esc(SITE_URL + p)}">${noindex ? '<meta name="robots" content="noindex">' : ''}
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="${ASSET.css}"></head>
 <body><header class="top"><a class="brand" href="/"><img src="/favicon.svg" alt="" class="logo">Factorio&nbsp;Wiki</a>
-<nav>${NAV.map(([h, l]) => `<a href="${h}"${p.startsWith(h) && h !== '/' ? ' class="cur"' : ''}>${l}</a>`).join('')}<a class="sister" href="${esc(SISTER_URL)}" rel="noopener" title="Sister wiki">${esc(SISTER_NAME)} ↗</a></nav>
+<nav>${NAV.map(([h, l]) => `<a href="${h}"${p.startsWith(h) && h !== '/' ? ' class="cur"' : ''}>${l}</a>`).join('')}${SISTERS.map(w => `<a class="sister" href="${esc(w.url)}" rel="noopener" title="Sister wiki">${esc(w.name)} ↗</a>`).join('')}</nav>
 <div class="search"><input id="q" type="search" placeholder="Search…  ( / )" autocomplete="off" aria-label="Search"><div id="results"></div></div></header>
 <main>${crumbs.length ? `<div class="crumbs">${crumbs.map(([h, l]) => h ? `<a href="${h}">${esc(l)}</a>` : `<span>${esc(l)}</span>`).join(' › ')}</div>` : ''}${body}</main>
-<footer>Generated from Factorio <b>${esc(VERSION)}</b> (base + Space Age) game data · built ${new Date().toISOString().slice(0, 10)} · <a href="${esc(SISTER_URL)}" rel="noopener">${esc(SISTER_NAME)}</a> · icons © Wube Software via the <a href="https://wiki.factorio.com/">official wiki</a></footer>
+<footer>Generated from Factorio <b>${esc(VERSION)}</b> (base + Space Age) game data · built ${new Date().toISOString().slice(0, 10)} · ${SISTERS.map(w => `<a href="${esc(w.url)}" rel="noopener">${esc(w.name)}</a>`).join(' · ')} · icons © Wube Software via the <a href="https://wiki.factorio.com/">official wiki</a></footer>
 <script src="${ASSET.app}" defer></script>${scripts.map(s => `<script src="${s}" defer></script>`).join('')}</body></html>`;
 }
 const ASSET = { css: asset('style.css'), app: asset('app.js') };
@@ -440,7 +440,7 @@ emit('/calc/', { title: 'Production calculator', crumbs: [['/', 'Home'], [null, 
   scripts: [asset('calc.js'), asset('calc-ui.js')],
   body: `<h1>Production calculator</h1><p class="muted">Pick an item and a rate; choose machines per crafting category, optional modules, beacons and quality. Saved in the URL.</p><div id="calc" class="calc"><noscript>The calculator needs JavaScript.</noscript></div>` });
 
-const sisterCard = `<a class="card sistercard" href="${esc(SISTER_URL)}" rel="noopener"><img class="cardic" src="/favicon-sister.svg" alt=""><div><b>${esc(SISTER_NAME)} ↗</b><br><small class="muted">The sister reference for Mindustry: blocks, units, sectors and calculators.</small></div></a>`;
+const sisterCard = SISTERS.map(w => `<a class="card sistercard" href="${esc(w.url)}" rel="noopener"><img class="cardic" src="/favicon-sister.svg" alt=""><div><b>${esc(w.name)} ↗</b><br><small class="muted">${esc(w.blurb)}</small></div></a>`).join('');
 emit('/', { title: 'Factorio Wiki', desc: 'Self-hosted, ad-free Factorio reference with Space Age: items, recipes, research, buildings and a production calculator.',
   body: `<div class="welcome"><h1>Factorio Wiki</h1><p>A fast, ad-free reference generated from the game's own data (Factorio ${esc(VERSION)}, base + Space Age). Press <kbd>/</kbd> to search anywhere.</p><input id="bigq" type="search" placeholder="Search items, recipes, research, buildings…" autocomplete="off" aria-label="Search"></div>
 <ul class="cards"><li><a href="/items/">${ic('item', 'iron-gear-wheel', 'cardic')}<b>Items</b><span>${M.items.size}</span></a></li><li><a href="/fluids/">${ic('fluid', 'crude-oil', 'cardic')}<b>Fluids</b><span>${M.fluids.size}</span></a></li><li><a href="/recipes/">${ic('item', 'electronic-circuit', 'cardic')}<b>Recipes</b><span>${visibleRecipes.length}</span></a></li>
@@ -448,7 +448,7 @@ emit('/', { title: 'Factorio Wiki', desc: 'Self-hosted, ad-free Factorio referen
 <li><a href="/space/">${ic('item', 'space-platform-foundation', 'cardic')}<b>Space</b><span>${M.planets.size}</span></a></li><li><a href="/quality/">${ic('quality', 'legendary', 'cardic')}<b>Quality</b></a></li><li><a href="/calc/">${ic('item', 'production-science-pack', 'cardic')}<b>Calculator</b></a></li></ul>
 <h2>Quick links</h2><div class="chips">${['firearm-magazine', 'transport-belt', 'assembling-machine-3', 'electric-furnace', 'rocket-part', 'productivity-module-3', 'beacon', 'nuclear-reactor'].filter(i => M.items.has(i)).map(i => chip('item', i)).join('')}</div>
 <h2>Space Age content</h2><p class="muted">Anything marked <span class="badge dlc">Space Age</span> needs the expansion (this includes quality, elevated rails and the recycler).</p>
-<h2>Sister wiki</h2><div class="cards">${sisterCard}</div>` });
+<h2>Sister wikis</h2><div class="cards">${sisterCard}</div>` });
 write('404.html', page({ title: 'Not found', path: '/404.html', noindex: true, body: '<h1>Not found</h1><p>Try the search box above, or head <a href="/">home</a>.</p>' }));
 write('favicon.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="9" fill="#f5a623"/><circle cx="16" cy="16" r="4" fill="#1b1b1e"/><g fill="#f5a623"><rect x="14" y="2" width="4" height="6" rx="1"/><rect x="14" y="24" width="4" height="6" rx="1"/><rect x="2" y="14" width="6" height="4" rx="1"/><rect x="24" y="14" width="6" height="4" rx="1"/></g></svg>');
 write('favicon-sister.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="4" y="4" width="24" height="24" rx="4" fill="#ffd37f"/><rect x="10" y="10" width="12" height="12" fill="#161616"/></svg>');
@@ -470,4 +470,4 @@ write('search.json', JSON.stringify(entries));
 write('robots.txt', `User-agent: *\nAllow: /\nSitemap: ${SITE_URL}/sitemap.xml\n`);
 write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${pages.filter(p => !p.startsWith('/recipe/') || true).map(p => `<url><loc>${esc(SITE_URL + p)}</loc></url>`).join('')}</urlset>`);
 rebaseTree(OUT, BASE_PATH);
-log(`wrote ${pages.length} pages to ${OUT} in ${((Date.now() - t0) / 1000).toFixed(1)}s (sister: ${SISTER_URL}, site: ${SITE_URL}, base: ${BASE_PATH || '/'})`);
+log(`wrote ${pages.length} pages to ${OUT} in ${((Date.now() - t0) / 1000).toFixed(1)}s (sisters: ${SISTERS.map(w => w.url).join(' ')}, site: ${SITE_URL}, base: ${BASE_PATH || '/'})`);
