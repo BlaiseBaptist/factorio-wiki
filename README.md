@@ -60,8 +60,17 @@ Space Age labelling comes from the locale file that defines a name (first mod wi
 
 ## Tailnet subdomains
 
-Each wiki runs its own userspace `tailscaled` (launchd jobs in `hosting/`), so each
-gets its own name: `factorio.tail2b35ba.ts.net` here and `mindustry.tail2b35ba.ts.net`
-for the sister site. Install the plists into `~/Library/LaunchAgents`, then run
-`hosting/join-tailnet.sh KEYFILE` once with a reusable auth key to log both nodes in
-and turn on Funnel. Revoke the key afterwards; the nodes keep their state.
+Each wiki gets its own name: `factorio.tail2b35ba.ts.net` here and
+`mindustry.tail2b35ba.ts.net` for the sister site. Each name is a userspace
+`tailscaled` node (launchd jobs in `hosting/`) whose Funnel sends everything to one
+nginx front proxy on `127.0.0.1:8740` ([hosting/nginx.conf](hosting/nginx.conf)).
+nginx picks the backend by `Host` (or `X-Forwarded-Host`): `factorio.*` goes to
+this site on 8749, `mindustry.*` and `blaises-mini.*` to the Mindustry wiki on 8747,
+anything else gets a 404. Request headers pass through untouched, so the
+Mindustry blueprint admin check still sees `Tailscale-User-Login`.
+
+Setup: copy the plists from `hosting/` into `~/Library/LaunchAgents` and bootstrap
+them (`brew install nginx` first), then run `hosting/join-tailnet.sh KEYFILE` once
+with a reusable auth key to log both nodes in and turn on Funnel. Revoke the key
+afterwards; the nodes keep their state. Reload nginx after editing the config with
+`launchctl kickstart -k gui/$(id -u)/com.blaise.wiki-nginx`.
