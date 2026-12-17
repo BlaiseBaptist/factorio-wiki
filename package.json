@@ -1,0 +1,10 @@
+{
+  "name": "factorio-wiki",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node gen/gen.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {}
+}
