@@ -110,8 +110,8 @@ function page({ title, body, crumbs = [], desc = '', path: p = '/', scripts = []
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(full)}</title><meta name="description" content="${esc(desc || 'Self-hosted, ad-free Factorio reference: items, recipes, technologies, buildings and a production calculator, including Space Age.')}">
 <link rel="canonical" href="${esc(SITE_URL + p)}"><meta property="og:title" content="${esc(full)}"><meta property="og:site_name" content="Factorio Wiki"><meta property="og:url" content="${esc(SITE_URL + p)}">${noindex ? '<meta name="robots" content="noindex">' : ''}
-<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="${ASSET.base}"><link rel="stylesheet" href="${ASSET.css}"></head>
-<body><header class="top"><a class="brand" href="/"><img src="/favicon.svg" alt="" class="logo">Factorio&nbsp;Wiki</a>
+<link rel="icon" href="/favicon.png" type="image/png"><link rel="apple-touch-icon" href="/favicon.png"><link rel="stylesheet" href="${ASSET.base}"><link rel="stylesheet" href="${ASSET.css}"></head>
+<body><header class="top"><a class="brand" href="/"><img src="/favicon.png" alt="" class="logo">Factorio&nbsp;Wiki</a>
 <nav>${NAV.map(([h, l]) => `<a href="${h}"${p.startsWith(h) && h !== '/' ? ' class="cur"' : ''}>${l}</a>`).join('')}${SISTERS.map(w => `<a class="sister" href="${esc(w.url)}" rel="noopener" title="Sister wiki">${esc(w.name)} ↗</a>`).join('')}</nav>
 <div class="search"><input id="q" type="search" placeholder="Search…  ( / )" autocomplete="off" aria-label="Search"><div id="results"></div></div></header>
 <main>${crumbs.length ? `<div class="crumbs">${crumbs.map(([h, l]) => h ? `<a href="${h}">${esc(l)}</a>` : `<span>${esc(l)}</span>`).join(' › ')}</div>` : ''}${body}</main>
@@ -438,7 +438,7 @@ const calcData = buildCalcData(M, iconUrl);
 write('calc-data.json', JSON.stringify(calcData));
 emit('/calc/', { title: 'Production calculator', crumbs: [['/', 'Home'], [null, 'Calculator']], desc: 'Factorio production calculator: machines and raw inputs for any item rate.',
   scripts: [asset('calc.js'), asset('calc-ui.js')],
-  body: `<h1>Production calculator</h1><p class="muted">Pick an item and a rate; choose machines per crafting category, optional modules, beacons and quality. Saved in the URL.</p><div id="calc" class="calc"><noscript>The calculator needs JavaScript.</noscript></div>` });
+  body: `<h1>Production calculator</h1><p class="muted">Pick what we want to make and how fast. The calculator works back through the whole production chain using the real recipe numbers from Factorio ${esc(VERSION)}: how many of each machine we need, the raw resources they eat and the electric power. Switch recipes and machines in the chain; tick “supplied” for anything we bring in ourselves. Everything is saved in the URL.</p><div id="calc" class="calc"><noscript>The calculator needs JavaScript.</noscript></div>` });
 
 emit('/', { title: 'Factorio Wiki', desc: 'Self-hosted, ad-free Factorio reference with Space Age: items, recipes, technologies, buildings and a production calculator.',
   body: `<div class="welcome"><h1>Factorio Wiki</h1><p>A fast, ad-free reference generated from the game's own data (Factorio ${esc(VERSION)}, base + Space Age). Press <kbd>/</kbd> to search anywhere.</p><input id="bigq" type="search" placeholder="Search items, recipes, technologies, buildings…" autocomplete="off" aria-label="Search"></div>
@@ -448,7 +448,7 @@ emit('/', { title: 'Factorio Wiki', desc: 'Self-hosted, ad-free Factorio referen
 <h2>Quick links</h2><div class="chips">${['firearm-magazine', 'transport-belt', 'assembling-machine-3', 'electric-furnace', 'rocket-part', 'productivity-module-3', 'beacon', 'nuclear-reactor'].filter(i => M.items.has(i)).map(i => chip('item', i)).join('')}</div>
 <h2>Space Age content</h2><p class="muted">Anything marked <span class="badge dlc">Space Age</span> needs the expansion (this includes quality, elevated rails and the recycler).</p>` });
 write('404.html', page({ title: 'Not found', path: '/404.html', noindex: true, body: '<section class="notfound"><h1>Not found</h1><p>Try the search box above, or head <a href="/">home</a>.</p></section>' }));
-write('favicon.svg', fs.readFileSync(path.join(ROOT, 'assets/icon.svg')));
+write('favicon.png', fs.readFileSync(path.join(ROOT, 'assets/icon.png')));
 
 // icons into site
 for (const [k, file] of iconFiles) { const dest = path.join(OUT, 'icons', k + '.png'); fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.copyFileSync(file, dest); }
