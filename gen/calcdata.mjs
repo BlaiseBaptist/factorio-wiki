@@ -58,7 +58,7 @@ export function buildCalcData(M, iconUrl = () => null) {
   for (const [c, id] of Object.entries(DEFAULT_MACHINE)) if (machines[id]?.cats.includes(c)) defaultsMachine[c] = id;
   return {
     items, recipes, machines, drills, mining, modules, beacon, rawDefault: [...rawDefault], categories: [...cats].sort(),
-    quality: M.qualities.map(q => ({ id: q.id, n: q.title, level: q.level })),
+    quality: M.qualities.map(q => ({ id: q.id, n: q.title, level: q.level, ic: iconUrl('quality', q.id) })),
     defaults: { machine: defaultsMachine, drill: { 'basic-solid': drills['electric-mining-drill'] ? 'electric-mining-drill' : null } },
   };
 }
