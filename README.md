@@ -82,3 +82,8 @@ To add a wiki: serve it on its own port, add a `map` line in nginx.conf, copy a
 and bootstrap it, then run `hosting/join-tailnet.sh NAME` and open the login URL
 it prints. Reload nginx after editing with
 `launchctl kickstart -k gui/$(id -u)/com.blaise.wiki-nginx`.
+
+
+## Shared styling
+
+`gen/base.css` is the design system shared by the Mindustry, Factorio and shapez.io wikis (header, nav, sister links, search, tables, chips, cards, buttons, forms, footer, 404). It is byte-identical in all three repos and uses only CSS variables for color; each site's `gen/style.css` defines its own palette in `:root` plus site-specific rules. The canonical copy lives in mindustry-wiki: edit it there and run `scripts/sync-base-css.sh` (copies it into the two sister checkouts). `tests/base-css.test.mjs` guards against hard-coded colors in base.css and a palette missing any contract variable.

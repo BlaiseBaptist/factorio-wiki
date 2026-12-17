@@ -110,7 +110,7 @@ function page({ title, body, crumbs = [], desc = '', path: p = '/', scripts = []
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(full)}</title><meta name="description" content="${esc(desc || 'Self-hosted, ad-free Factorio reference: items, recipes, research, buildings and a production calculator, including Space Age.')}">
 <link rel="canonical" href="${esc(SITE_URL + p)}"><meta property="og:title" content="${esc(full)}"><meta property="og:site_name" content="Factorio Wiki"><meta property="og:url" content="${esc(SITE_URL + p)}">${noindex ? '<meta name="robots" content="noindex">' : ''}
-<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="${ASSET.css}"></head>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="${ASSET.base}"><link rel="stylesheet" href="${ASSET.css}"></head>
 <body><header class="top"><a class="brand" href="/"><img src="/favicon.svg" alt="" class="logo">Factorio&nbsp;Wiki</a>
 <nav>${NAV.map(([h, l]) => `<a href="${h}"${p.startsWith(h) && h !== '/' ? ' class="cur"' : ''}>${l}</a>`).join('')}${SISTERS.map(w => `<a class="sister" href="${esc(w.url)}" rel="noopener" title="Sister wiki">${esc(w.name)} ↗</a>`).join('')}</nav>
 <div class="search"><input id="q" type="search" placeholder="Search…  ( / )" autocomplete="off" aria-label="Search"><div id="results"></div></div></header>
@@ -118,7 +118,7 @@ function page({ title, body, crumbs = [], desc = '', path: p = '/', scripts = []
 <footer>Generated from Factorio <b>${esc(VERSION)}</b> (base + Space Age) game data · built ${new Date().toISOString().slice(0, 10)} · ${SISTERS.map(w => `<a href="${esc(w.url)}" rel="noopener">${esc(w.name)}</a>`).join(' · ')} · icons © Wube Software via the <a href="https://wiki.factorio.com/">official wiki</a></footer>
 <script src="${ASSET.app}" defer></script>${scripts.map(s => `<script src="${s}" defer></script>`).join('')}</body></html>`;
 }
-const ASSET = { css: asset('style.css'), app: asset('app.js') };
+const ASSET = { base: asset('base.css'), css: asset('style.css'), app: asset('app.js') };
 function write(rel, content, meta) {
   const p = path.join(OUT, rel);
   fs.mkdirSync(path.dirname(p), { recursive: true });
@@ -449,7 +449,7 @@ emit('/', { title: 'Factorio Wiki', desc: 'Self-hosted, ad-free Factorio referen
 <h2>Quick links</h2><div class="chips">${['firearm-magazine', 'transport-belt', 'assembling-machine-3', 'electric-furnace', 'rocket-part', 'productivity-module-3', 'beacon', 'nuclear-reactor'].filter(i => M.items.has(i)).map(i => chip('item', i)).join('')}</div>
 <h2>Space Age content</h2><p class="muted">Anything marked <span class="badge dlc">Space Age</span> needs the expansion (this includes quality, elevated rails and the recycler).</p>
 <h2>Sister wikis</h2><div class="cards">${sisterCard}</div>` });
-write('404.html', page({ title: 'Not found', path: '/404.html', noindex: true, body: '<h1>Not found</h1><p>Try the search box above, or head <a href="/">home</a>.</p>' }));
+write('404.html', page({ title: 'Not found', path: '/404.html', noindex: true, body: '<section class="notfound"><h1>Not found</h1><p>Try the search box above, or head <a href="/">home</a>.</p></section>' }));
 write('favicon.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="9" fill="#f5a623"/><circle cx="16" cy="16" r="4" fill="#1b1b1e"/><g fill="#f5a623"><rect x="14" y="2" width="4" height="6" rx="1"/><rect x="14" y="24" width="4" height="6" rx="1"/><rect x="2" y="14" width="6" height="4" rx="1"/><rect x="24" y="14" width="6" height="4" rx="1"/></g></svg>');
 write('favicon-sister.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="4" y="4" width="24" height="24" rx="4" fill="#ffd37f"/><rect x="10" y="10" width="12" height="12" fill="#161616"/></svg>');
 

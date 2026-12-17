@@ -78,10 +78,10 @@
     const opts = { targets: [{ key: S.item, rate }], recipes: S.recipes, raw: S.raw, machines: S.machines, recipeMachine: S.recipeMachine, module: S.module || null, quality: S.q, beacons: S.bn && S.bm ? { count: S.bn, module: S.bm } : null };
     const res = C.solve(data, opts);
     const mt = Object.entries(res.machineTotals).sort((a, b) => b[1] - a[1]);
-    out.innerHTML = `<div class="sum"><div><h2>Machines</h2><table class="data"><thead><tr><th>Machine</th><th>Count</th></tr></thead><tbody>${mt.map(([id, c]) => `<tr><td>${mIcon(id)} ${esc(data.machines[id].n)}</td><td>${c}</td></tr>`).join('') || '<tr><td colspan="2" class="muted">—</td></tr>'}</tbody></table>
+    out.innerHTML = `<div class="calc-sum"><div class="sumcard"><h3>Machines</h3><table class="data"><thead><tr><th>Machine</th><th>Count</th></tr></thead><tbody>${mt.map(([id, c]) => `<tr><td>${mIcon(id)} ${esc(data.machines[id].n)}</td><td>${c}</td></tr>`).join('') || '<tr><td colspan="2" class="muted">—</td></tr>'}</tbody></table>
 <p>Electric power: <b>${fmt(res.power / 1e6)} MW</b></p></div>
-<div><h2>Raw inputs</h2><table class="data"><thead><tr><th>Input</th><th>Rate</th><th>Supply</th></tr></thead><tbody>${res.raw.map(x => `<tr><td><a href="${link(x.key)}">${icon(x.key)} ${esc(data.items[x.key].n)}</a></td><td>${rateText(x.rate)}</td><td>${x.drill ? `${x.drillsCeil}× ${esc((data.drills[x.drill] || {}).n || x.drill)}` : ''}</td></tr>`).join('')}</tbody></table>
-${res.byproducts.length ? `<h3>Surplus byproducts</h3><p>${res.byproducts.map(b => `${icon(b.key)} ${esc(data.items[b.key].n)} ${rateText(b.rate)}`).join(' · ')}</p>` : ''}</div></div>
+<div class="sumcard"><h3>Raw inputs</h3><table class="data"><thead><tr><th>Input</th><th>Rate</th><th>Supply</th></tr></thead><tbody>${res.raw.map(x => `<tr><td><a href="${link(x.key)}">${icon(x.key)} ${esc(data.items[x.key].n)}</a></td><td>${rateText(x.rate)}</td><td>${x.drill ? `${x.drillsCeil}× ${esc((data.drills[x.drill] || {}).n || x.drill)}` : ''}</td></tr>`).join('')}</tbody></table>
+${res.byproducts.length ? `<h4>Surplus byproducts</h4><p>${res.byproducts.map(b => `${icon(b.key)} ${esc(data.items[b.key].n)} ${rateText(b.rate)}`).join(' · ')}</p>` : ''}</div></div>
 <h2>Production tree</h2><ul class="ctree">${res.roots.map(nodeHtml).join('')}</ul>
 <h2>Per recipe</h2><table class="data"><thead><tr><th>Recipe</th><th>Machine</th><th>Exact</th><th>Needed</th><th>Crafts/s</th></tr></thead><tbody>${res.recipes.map(x => `<tr><td>${esc(data.recipes[x.recipe].n)}</td><td>${x.machine ? esc(data.machines[x.machine].n) : '—'}</td><td>${fmt(x.exact)}</td><td>${x.count}</td><td>${fmt(x.crafts)}</td></tr>`).join('')}</tbody></table>`;
   }

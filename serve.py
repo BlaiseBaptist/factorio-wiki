@@ -28,29 +28,11 @@ def parse_config(argv=None):
 ROOT, PORT, HOST, DEV = parse_config()
 
 DEV_CSS = """
-:root{--bg:#171124;--panel:#221836;--panel2:#2d2047;--line:#4b3770;--fg:#efe9fa;--muted:#b3a3ce;--accent:#cc9eff;--accent2:#ad70ff;--link:#d4adff}
-body{background:radial-gradient(circle at top center,#271847 0%,var(--bg) 520px)}
-header.top{background:#150d26ee;border-bottom:2px solid var(--accent);box-shadow:0 2px 18px #8c52ff38}
+:root{--bg:#1a1424;--panel:#271d33;--panel2:#33253f;--line:#54395f;--fg:#f1e9f5;--muted:#b6a5c2;--accent:#cc9eff;--accent2:#f5a623;--link:#ffbf5e;--focus:#cc9eff;--header-bg:#140d1fee;--code-bg:#150e1f;--code-inline:#3a2a47;--inset:#170f21;--row-hover:#3a2a47;--btn-bg:#3d2a4a;--btn-hover:#533562;--btn-line:#b07a45;--on-bg:#4e3262;--dev-glow:#8c52ff38}
+body{background:radial-gradient(circle at top center,var(--dev-glow) 0%,var(--bg) 520px)}
+header.top{box-shadow:0 2px 18px var(--dev-glow)}
 .brand::after{content:"DEV";font-size:.66rem;line-height:1;letter-spacing:.08em;padding:.22em .5em;border-radius:99px;background:#552b96;border:1px solid #d4b2ff;color:#f7f0ff;font-weight:700}
-footer{background:#130d20}
-pre{background:#120c1f}:not(pre)>code,.tag{background:#2f224a}
-.bigicon,.sres img{background:#120d1f}.sline{border-bottom-color:#382957}
-.btn:hover{background:#3a275e}
-.calc select,.calc input,.calc button,.tpick,.rate-box,.seg,.flow-wrap,.bp textarea,.bpv-in textarea,.pop-search input{background:#130d21}
-.tpick:hover,.tpick:focus-visible{background:#1e1533}.tpick .tpic{background:#0f0a1a}
-.rate-box .step,ul.ctree .bstep button{background:#1f1636;border-color:var(--line)}
-.rate-box .step:hover,ul.ctree .bstep button:hover:not(:disabled){background:#322452}
-.setup{background:linear-gradient(180deg,#271b40,#1c132e)}.setup-opts{border-top-color:#3d2c60}
-.seg button.on,.pop-item.cur,.da.on,.sortable-res.on{background:#3f2666;border-color:#9361e8;box-shadow:inset 0 0 0 1px #9361e8}
-.pop-item.first{box-shadow:inset 0 0 0 1px #9361e8}
-.pop{background:#1e1533;border-color:#573f85}.pop-item{background:#2b1f45}
-.switch .track{background:#3f2e61}.switch input:checked+.track{background:#8b5cf6}.switch input:checked+.track::after{background:#f5ecff}
-.calcbtn,.calcchip,.bp-btn,.bp-actions button,.bp-actions a,.bpv-file,.bpv-cact button{background:#31214f;border-color:#7c52c9}
-.calcbtn:hover,.calcchip:hover,.bp-btn:hover,.bp-actions button:hover,.bp-actions a:hover{background:#432c6b}
-.bp-prev{background-color:#110b1f;background-image:repeating-linear-gradient(0deg,#251940 0 1px,transparent 1px 14px),repeating-linear-gradient(90deg,#251940 0 1px,transparent 1px 14px)}
-.bpv-thumb{background:#110b1f}.fcard.leaf{background:#1b132b}.fcard.root{box-shadow:0 0 0 1px #9361e8}
-.scard.req{box-shadow:0 0 0 2px #ad70ff55}.stree .xlinks path{stroke:#9f78d6}.also,.uextra{color:#c9a8f5}
-table.cmptable tbody tr:hover td,.sortable-res:hover{background:#2f224a}table.cmptable tr.cur td{background:#382359}
+footer{background:var(--code-bg)}
 """.strip().encode()
 DEV_STYLE_TAG = b'<style id="dev-theme">' + DEV_CSS + b"</style>"
 _HEAD_END_RE = re.compile(rb"</head>", re.IGNORECASE)
