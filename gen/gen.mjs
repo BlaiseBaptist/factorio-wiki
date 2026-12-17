@@ -440,18 +440,15 @@ emit('/calc/', { title: 'Production calculator', crumbs: [['/', 'Home'], [null, 
   scripts: [asset('calc.js'), asset('calc-ui.js')],
   body: `<h1>Production calculator</h1><p class="muted">Pick an item and a rate; choose machines per crafting category, optional modules, beacons and quality. Saved in the URL.</p><div id="calc" class="calc"><noscript>The calculator needs JavaScript.</noscript></div>` });
 
-const sisterCard = SISTERS.map(w => `<a class="card sistercard" href="${esc(w.url)}" rel="noopener"><img class="cardic" src="/favicon-sister.svg" alt=""><div><b>${esc(w.name)} ↗</b><br><small class="muted">${esc(w.blurb)}</small></div></a>`).join('');
 emit('/', { title: 'Factorio Wiki', desc: 'Self-hosted, ad-free Factorio reference with Space Age: items, recipes, research, buildings and a production calculator.',
   body: `<div class="welcome"><h1>Factorio Wiki</h1><p>A fast, ad-free reference generated from the game's own data (Factorio ${esc(VERSION)}, base + Space Age). Press <kbd>/</kbd> to search anywhere.</p><input id="bigq" type="search" placeholder="Search items, recipes, research, buildings…" autocomplete="off" aria-label="Search"></div>
 <ul class="cards"><li><a href="/items/">${ic('item', 'iron-gear-wheel', 'cardic')}<b>Items</b><span>${M.items.size}</span></a></li><li><a href="/fluids/">${ic('fluid', 'crude-oil', 'cardic')}<b>Fluids</b><span>${M.fluids.size}</span></a></li><li><a href="/recipes/">${ic('item', 'electronic-circuit', 'cardic')}<b>Recipes</b><span>${visibleRecipes.length}</span></a></li>
 <li><a href="/techs/">${ic('item', 'automation-science-pack', 'cardic')}<b>Research</b><span>${M.techs.size}</span></a></li><li><a href="/tech-tree/">${ic('item', 'logistic-science-pack', 'cardic')}<b>Tech tree</b></a></li><li><a href="/machines/">${ic('item', 'assembling-machine-2', 'cardic')}<b>Buildings</b><span>${M.entities.size}</span></a></li>
 <li><a href="/space/">${ic('item', 'space-platform-foundation', 'cardic')}<b>Space</b><span>${M.planets.size}</span></a></li><li><a href="/quality/">${ic('quality', 'legendary', 'cardic')}<b>Quality</b></a></li><li><a href="/calc/">${ic('item', 'production-science-pack', 'cardic')}<b>Calculator</b></a></li></ul>
 <h2>Quick links</h2><div class="chips">${['firearm-magazine', 'transport-belt', 'assembling-machine-3', 'electric-furnace', 'rocket-part', 'productivity-module-3', 'beacon', 'nuclear-reactor'].filter(i => M.items.has(i)).map(i => chip('item', i)).join('')}</div>
-<h2>Space Age content</h2><p class="muted">Anything marked <span class="badge dlc">Space Age</span> needs the expansion (this includes quality, elevated rails and the recycler).</p>
-<h2>Sister wikis</h2><div class="cards">${sisterCard}</div>` });
+<h2>Space Age content</h2><p class="muted">Anything marked <span class="badge dlc">Space Age</span> needs the expansion (this includes quality, elevated rails and the recycler).</p>` });
 write('404.html', page({ title: 'Not found', path: '/404.html', noindex: true, body: '<section class="notfound"><h1>Not found</h1><p>Try the search box above, or head <a href="/">home</a>.</p></section>' }));
 write('favicon.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="9" fill="#f5a623"/><circle cx="16" cy="16" r="4" fill="#1b1b1e"/><g fill="#f5a623"><rect x="14" y="2" width="4" height="6" rx="1"/><rect x="14" y="24" width="4" height="6" rx="1"/><rect x="2" y="14" width="6" height="4" rx="1"/><rect x="24" y="14" width="6" height="4" rx="1"/></g></svg>');
-write('favicon-sister.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="4" y="4" width="24" height="24" rx="4" fill="#ffd37f"/><rect x="10" y="10" width="12" height="12" fill="#161616"/></svg>');
 
 // icons into site
 for (const [k, file] of iconFiles) { const dest = path.join(OUT, 'icons', k + '.png'); fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.copyFileSync(file, dest); }
