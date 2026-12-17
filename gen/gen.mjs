@@ -8,7 +8,8 @@ import { buildModel, MODS, KINDS, normalizeRaw, fmtSI, fmtNum, techCost, evalFor
 import { computeStats, FIELDS, fmtField, KIND_COLS, sortValue } from './stats.mjs';
 import { fetchIcons } from './icons.mjs';
 import { buildCalcData } from './calcdata.mjs';
-import { SISTER_URL, SITE_URL, SISTER_NAME } from './config.mjs';
+import { SISTER_URL, SITE_URL, SISTER_NAME, BASE_PATH } from './config.mjs';
+import { rebaseTree } from './rebase.mjs';
 
 const t0 = Date.now();
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -468,4 +469,5 @@ for (const [u, n] of [['/calc/', 'Production calculator'], ['/tech-tree/', 'Tech
 write('search.json', JSON.stringify(entries));
 write('robots.txt', `User-agent: *\nAllow: /\nSitemap: ${SITE_URL}/sitemap.xml\n`);
 write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${pages.filter(p => !p.startsWith('/recipe/') || true).map(p => `<url><loc>${esc(SITE_URL + p)}</loc></url>`).join('')}</urlset>`);
-log(`wrote ${pages.length} pages to ${OUT} in ${((Date.now() - t0) / 1000).toFixed(1)}s (sister: ${SISTER_URL}, site: ${SITE_URL})`);
+rebaseTree(OUT, BASE_PATH);
+log(`wrote ${pages.length} pages to ${OUT} in ${((Date.now() - t0) / 1000).toFixed(1)}s (sister: ${SISTER_URL}, site: ${SITE_URL}, base: ${BASE_PATH || '/'})`);

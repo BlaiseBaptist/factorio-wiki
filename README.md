@@ -1,7 +1,7 @@
 # Factorio Wiki
 
 A self-hosted, ad-free Factorio reference (base game + Space Age) generated from the game's own data. It is the sister of the
-[Mindustry wiki](https://mindustry.tail2b35ba.ts.net) and shares its look, header, search and sortable tables.
+[Mindustry wiki](https://blaises-mini.tail2b35ba.ts.net:10000/) and shares its look, header, search and sortable tables.
 
 Pages: home, items, fluids, recipes (plus recycling and crafting categories), research list and tech tree, buildings by kind
 (assemblers, furnaces, drills, labs, belts, inserters, power, poles, turrets, beacons, rockets and space platform parts, pipes, storage,
@@ -36,8 +36,8 @@ Defaults live in `gen/config.mjs`; override with env vars at gen time:
 
 | var | default | use |
 | --- | --- | --- |
-| `SISTER_URL` | `https://mindustry.tail2b35ba.ts.net` | header/footer/home link to the Mindustry wiki |
-| `SITE_URL` | `https://factorio.tail2b35ba.ts.net` | canonical/meta URLs, sitemap |
+| `SISTER_URL` | `https://blaises-mini.tail2b35ba.ts.net:10000/` | header/footer/home link to the Mindustry wiki |
+| `SITE_URL` | `https://blaises-mini.tail2b35ba.ts.net:10000/factorio/` | canonical/meta URLs, sitemap |
 | `FACTORIO_VERSION` | latest stable headless | pin a version |
 
 ## Hosting
@@ -58,19 +58,24 @@ Ammo damage only counts direct/projectile damage (shotgun, artillery and area ef
 map-generation details; calculator ignores fuel use of burner machines, mining productivity research, and byproduct reuse;
 Space Age labelling comes from the locale file that defines a name (first mod wins).
 
-## Tailnet subdomains
+## Hosting behind one endpoint
 
-Each wiki gets its own name: `factorio.tail2b35ba.ts.net` here and
-`mindustry.tail2b35ba.ts.net` for the sister site. Each name is a userspace
-`tailscaled` node (launchd jobs in `hosting/`) whose Funnel sends everything to one
-nginx front proxy on `127.0.0.1:8740` ([hosting/nginx.conf](hosting/nginx.conf)).
-nginx picks the backend by `Host` (or `X-Forwarded-Host`): `factorio.*` goes to
-this site on 8749, `mindustry.*` and `blaises-mini.*` to the Mindustry wiki on 8747,
-anything else gets a 404. Request headers pass through untouched, so the
-Mindustry blueprint admin check still sees `Tailscale-User-Login`.
+All the wikis share one Tailscale Funnel endpoint on blaises-mini,
+<https://blaises-mini.tail2b35ba.ts.net:10000>, which points at a single nginx
+front proxy on `127.0.0.1:8740` ([hosting/nginx.conf](hosting/nginx.conf)). nginx
+splits by path:
 
-Setup: copy the plists from `hosting/` into `~/Library/LaunchAgents` and bootstrap
-them (`brew install nginx` first), then run `hosting/join-tailnet.sh KEYFILE` once
-with a reusable auth key to log both nodes in and turn on Funnel. Revoke the key
-afterwards; the nodes keep their state. Reload nginx after editing the config with
+- `/factorio/…` goes to this site on 8749 (prefix stripped). The generator writes
+  every root-relative link under `BASE_PATH` (default `/factorio`, see
+  [gen/config.mjs](gen/config.mjs) and [gen/rebase.mjs](gen/rebase.mjs)).
+- Everything else goes to the Mindustry wiki on 8747, which stays at the root so
+  its existing links keep working.
+
+Request headers pass through untouched, so the Mindustry blueprint admin check
+still sees `Tailscale-User-Login`. To add another wiki, serve it on its own port,
+generate it under its own prefix and add a `location` block like `/factorio/`.
+
+Setup: `brew install nginx`, copy `hosting/*.plist` into `~/Library/LaunchAgents`
+and bootstrap them, then `sudo tailscale funnel --bg --https=10000 http://127.0.0.1:8740`.
+Reload nginx after editing the config with
 `launchctl kickstart -k gui/$(id -u)/com.blaise.wiki-nginx`.

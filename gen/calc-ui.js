@@ -6,7 +6,9 @@
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const fmt = (n, d = 4) => Math.abs(n) >= 1e6 ? Math.round(n).toLocaleString('en-US') : String(+Number(n).toPrecision(d));
   const icon = k => { const i = data.items[k]; return i && i.ic ? `<img class="ic" src="${i.ic}" alt="">` : `<span class="ic ph" style="--h:${[...k].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7)}">${esc((i ? i.n : k).slice(0, 2).toUpperCase())}</span>`; };
-  const link = k => { const [t, n] = k.split(':'); return `/${t}/${n}/`; };
+  // Site root, which includes the path prefix when the site lives under one (see gen/rebase.mjs).
+  const BASE = (document.querySelector('a.brand')?.getAttribute('href') || '/').replace(/\/$/, '');
+  const link = k => { const [t, n] = k.split(':'); return `${BASE}/${t}/${n}/`; };
   const mIcon = id => { const m = data.machines[id] || data.drills[id]; return m && m.ic ? `<img class="ic" src="${m.ic}" alt="">` : ''; };
   const S = { item: 'item:electronic-circuit', rate: 60, unit: 'min', module: '', bn: 0, bm: '', q: 0, machines: {}, recipes: {}, raw: {}, recipeMachine: {} };
   const h = new URLSearchParams(location.hash.slice(1));
