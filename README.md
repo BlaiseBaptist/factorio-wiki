@@ -36,8 +36,8 @@ Defaults live in `gen/config.mjs`; override with env vars at gen time:
 
 | var | default | use |
 | --- | --- | --- |
-| `SISTER_URL` | `https://mindustry.tail2b35ba.ts.net/` | header/footer/home link to the Mindustry wiki |
-| `SHAPEZ_URL` | `https://shapez.tail2b35ba.ts.net/` | header/footer/home link to the shapez.io wiki |
+| `SISTER_URL` | `https://mindustry.tail2b35ba.ts.net/` | header/footer link to the Mindustry wiki |
+| `SHAPEZ_URL` | `https://shapez.tail2b35ba.ts.net/` | header/footer link to the shapez.io wiki |
 | `SITE_URL` | `https://factorio.tail2b35ba.ts.net` | canonical/meta URLs, sitemap |
 | `BASE_PATH` | `''` | path prefix every root-relative link is written under (`''` for the root) |
 | `FACTORIO_VERSION` | latest stable headless | pin a version |
