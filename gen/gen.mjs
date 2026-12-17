@@ -363,7 +363,7 @@ function entityBody(e) {
   const ap = e.proto.attack_parameters;
   const spawns = e.type === 'unit-spawner' ? (e.proto.result_units ?? []).map(u => Array.isArray(u) ? u[0] : u.unit).filter(Boolean) : [];
   return hero(item ? 'item' : 'entity', item ? item.id : e.id, e.title, dlcBadge(e), `${esc(M.kinds.get(e.kindSlug).title)} · ${esc(e.type)}${e.dlc ? ` · ${esc(e.dlcLabel)}` : ''}`, e.desc)
-    + stat([...rows, item ? ['Item', `<a href="/item/${item.id}/">${esc(item.title)}</a> (stack ${item.stack})`] : null, e.item && costChips(e) ? ['Cost', costChips(e)] : null, f.minable ? ['Mining time to pick up', `${fmt(f.minable)} s`] : null,
+    + stat([...rows, item ? ['Item', `<a href="/item/${item.id}/">${esc(item.title)}</a> (stack ${item.stack})`] : null, e.item && costChips(e) ? ['Cost', costChips(e)] : null, f.minable && e.type !== 'resource' ? ['Mining time', `${fmt(f.minable)} s`] : null,
       surf?.length ? ['Surface conditions', surf.map(c => `${esc(M.L.get('surface-property-name', c.property) ?? c.property)}${c.min != null ? ` ≥ ${fmt(c.min)}` : ''}${c.max != null ? ` ≤ ${fmt(c.max)}` : ''}`).join('; ')] : null,
       mined.length ? ['Yields', chips(mined.map(r => chip(r.type ?? 'item', r.name)))] : null, e.type === 'resource' && e.proto.minable?.required_fluid ? ['Needs fluid', `${chip('fluid', e.proto.minable.required_fluid)} (${fmt(e.proto.minable.fluid_amount)} per unit)`] : null,
       spawns.length ? ['Spawns', chips(spawns.map(u => chip('entity', u)))] : null,

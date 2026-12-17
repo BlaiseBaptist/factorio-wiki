@@ -15,14 +15,14 @@ export const FIELDS = {
   slots: ['Module slots', 'int'], baseProd: ['Base productivity', 'pct'], allowed: ['Allowed module effects', 'list'], cats: ['Crafting categories', 'list'],
   miningSpeed: ['Mining speed', 'num'], area: ['Mining area', 'size'], resCats: ['Resource categories', 'list'], drainPct: ['Resource drain', 'pct-raw'],
   labSpeed: ['Research speed', 'num'], inputs: ['Science pack inputs', 'list'],
-  beltSpeed: ['Throughput', 'items-s'], maxDist: ['Max. length', 'int'],
+  beltSpeed: ['Belt speed', 'items-s'], maxDist: ['Max. length', 'int'],
   swings: ['Rotation speed', 'deg-s'], handBonus: ['Hand stack size bonus', 'int'], filters: ['Filter slots', 'int'], energyMove: ['Energy / movement', 'energy'],
   wire: ['Wire reach', 'tiles'], supply: ['Supply area', 'size'], beaconEff: ['Distribution efficiency', 'num'], beaconRange: ['Range', 'size'],
-  production: ['Power output', 'power'], capacity: ['Energy capacity', 'energy'], fluidUse: ['Fluid consumption', 'per-s'], maxTemp: ['Max. temperature', 'temp'], neighbour: ['Neighbor bonus', 'num'],
+  production: ['Power output', 'power'], capacity: ['Energy capacity', 'energy'], fluidUse: ['Fluid consumption', 'per-s'], maxTemp: ['Max. temperature', 'temp'], targetTemp: ['Target temperature', 'temp'], neighbour: ['Neighbor bonus', 'num'],
   inv: ['Inventory slots', 'int'], radiusC: ['Construction radius', 'tiles'], radiusL: ['Logistics radius', 'tiles'], robotSlots: ['Robot slots', 'int'], matSlots: ['Repair slots', 'int'],
   speedTiles: ['Speed', 'tiles-s'], payload: ['Payload', 'int'], pump: ['Pumping speed', 'per-s'], volume: ['Storage volume', 'int'],
   maxSpeedKmh: ['Max speed', 'kmh'], weight: ['Weight', 'int'], braking: ['Braking force', 'int'], maxPower: ['Max power', 'power'],
-  range: ['Range', 'tiles'], minRange: ['Minimum range', 'tiles'], shots: ['Shooting speed', 'per-s'], ammoCat: ['Ammo category', 'str'], dmgMod: ['Damage modifier', 'num'], dps: ['Base DPS (energy/fluid)', 'num'], rotation: ['Rotation speed', 'num'],
+  range: ['Range', 'tiles'], minRange: ['Minimum range', 'tiles'], shots: ['Shooting speed', 'per-s'], ammoCat: ['Ammo category', 'str'], dmgMod: ['Damage modifier', 'num'], dps: ['Base DPS (energy/fluid)', 'num'], rotation: ['Rotation speed', 'deg-s'],
   miningTime: ['Mining time', 'num'], resCat: ['Resource category', 'str'], infinite: ['Infinite resource', 'str'], moveSpeed: ['Movement speed', 'tiles-s'],
   territory: ['Territory radius', 'tiles'], reveal: ['Sector reveal range', 'int'], minable: ['Mining time', 'num'],
 };
@@ -114,7 +114,7 @@ export function computeStats(M) {
       const fl = M.fluids.get(p.fluid_box?.filter ?? 'steam') ?? steam;
       if (fl?.heatCap && p.maximum_temperature) set('production', p.fluid_usage_per_tick * 60 * fl.heatCap * (p.maximum_temperature - (fl.defaultTemp ?? 15)) * (p.effectivity ?? 1));
     }
-    if (p.type === 'boiler') set('maxTemp', num(p.target_temperature));
+    if (p.type === 'boiler') set('targetTemp', num(p.target_temperature));
     set('neighbour', num(p.neighbour_bonus));
     set('inv', num(p.inventory_size) ?? num(p.inventory_size_bonus));
     if (p.type === 'roboport') { set('radiusC', num(p.construction_radius)); set('radiusL', num(p.logistics_radius)); set('robotSlots', num(p.robot_slots_count)); set('matSlots', num(p.material_slots_count)); }
@@ -128,7 +128,7 @@ export function computeStats(M) {
     const ap = p.attack_parameters;
     if (ap && typeof ap === 'object' && !Array.isArray(ap)) {
       set('range', num(ap.range)); set('minRange', num(ap.min_range)); if (num(ap.cooldown) > 0) set('shots', 60 / ap.cooldown);
-      set('ammoCat', ap.ammo_category); set('dmgMod', num(ap.damage_modifier)); set('rotation', num(p.rotation_speed));
+      set('ammoCat', ap.ammo_category); set('dmgMod', num(ap.damage_modifier)); set('rotation', num(p.rotation_speed) * 60 * 360);
       if (['electric-turret', 'fluid-turret'].includes(p.type) && ap.ammo_type) {
         const dmg = findDamage(ap.ammo_type, raw).total;
         if (dmg > 0 && f.shots) set('dps', dmg * (ap.damage_modifier ?? 1) * f.shots);
