@@ -57,3 +57,11 @@ Expose it with Tailscale Serve/Funnel as `factorio.tail2b35ba.ts.net`.
 Ammo damage only counts direct/projectile damage (shotgun, artillery and area effects show as 0 or partial); no resource-patch or
 map-generation details; calculator ignores fuel use of burner machines, mining productivity research, and byproduct reuse;
 Space Age labelling comes from the locale file that defines a name (first mod wins).
+
+## Tailnet subdomains
+
+Each wiki runs its own userspace `tailscaled` (launchd jobs in `hosting/`), so each
+gets its own name: `factorio.tail2b35ba.ts.net` here and `mindustry.tail2b35ba.ts.net`
+for the sister site. Install the plists into `~/Library/LaunchAgents`, then run
+`hosting/join-tailnet.sh KEYFILE` once with a reusable auth key to log both nodes in
+and turn on Funnel. Revoke the key afterwards; the nodes keep their state.
