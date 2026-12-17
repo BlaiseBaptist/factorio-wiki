@@ -3,7 +3,7 @@
 A self-hosted, ad-free Factorio reference (base game + Space Age) generated from the game's own data. It is the sister of the
 [Mindustry wiki](https://mindustry.tail2b35ba.ts.net) and shares its look, header, search and sortable tables.
 
-Pages: home, items, fluids, recipes (plus recycling and crafting categories), research list and tech tree, buildings by kind
+Pages: home, items, fluids, recipes (plus recycling and crafting categories), technology list and technology tree, buildings by kind
 (assemblers, furnaces, drills, labs, belts, inserters, power, poles, turrets, beacons, rockets and space platform parts, pipes, storage,
 trains, vehicles, circuits, defence, resources, enemies) with sortable comparison tables, modules, ammunition, planets/space locations,
 space connections, asteroids, quality tiers, and a production calculator (machines per recipe category, modules, beacons, quality).

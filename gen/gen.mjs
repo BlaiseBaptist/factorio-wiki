@@ -97,7 +97,7 @@ const resChip = x => chip(x.type, x.name, { amount: x.amount != null ? fmt(x.amo
 const recipeChip = rid => { const r = M.recipes.get(rid); const t = refOf('recipe', rid); return `<a class="chip${r?.dlc ? ' dlcchip' : ''}" href="${t.url}">${ic('recipe', rid)}<span>${esc(r.title)}${r.recycling ? '' : ''}</span></a>`; };
 
 // ---------- layout ----------
-const NAV = [['/items/', 'Items'], ['/fluids/', 'Fluids'], ['/recipes/', 'Recipes'], ['/techs/', 'Research'], ['/tech-tree/', 'Tech tree'], ['/machines/', 'Buildings'], ['/space/', 'Space'], ['/quality/', 'Quality'], ['/calc/', 'Calculator']];
+const NAV = [['/items/', 'Items'], ['/fluids/', 'Fluids'], ['/recipes/', 'Recipes'], ['/techs/', 'Technologies'], ['/tech-tree/', 'Technology tree'], ['/machines/', 'Buildings'], ['/space/', 'Space'], ['/quality/', 'Quality'], ['/calc/', 'Calculator']];
 const asset = f => {
   const src = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), f));
   fs.mkdirSync(path.join(OUT, 'assets'), { recursive: true });
@@ -108,7 +108,7 @@ const pages = [];
 function page({ title, body, crumbs = [], desc = '', path: p = '/', scripts = [], noindex = false }) {
   const full = title === 'Factorio Wiki' ? title : `${title} · Factorio Wiki`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(full)}</title><meta name="description" content="${esc(desc || 'Self-hosted, ad-free Factorio reference: items, recipes, research, buildings and a production calculator, including Space Age.')}">
+<title>${esc(full)}</title><meta name="description" content="${esc(desc || 'Self-hosted, ad-free Factorio reference: items, recipes, technologies, buildings and a production calculator, including Space Age.')}">
 <link rel="canonical" href="${esc(SITE_URL + p)}"><meta property="og:title" content="${esc(full)}"><meta property="og:site_name" content="Factorio Wiki"><meta property="og:url" content="${esc(SITE_URL + p)}">${noindex ? '<meta name="robots" content="noindex">' : ''}
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="${ASSET.base}"><link rel="stylesheet" href="${ASSET.css}"></head>
 <body><header class="top"><a class="brand" href="/"><img src="/favicon.svg" alt="" class="logo">Factorio&nbsp;Wiki</a>
@@ -280,8 +280,8 @@ const triggerHtml = t => {
 };
 const techCostText = t => t.trigger ? 'Trigger' : t.formula && !/^\d+$/.test(t.formula) ? `${fmt(t.count)} (level ${t.level}; ${esc(t.formula)})` : fmt(t.count);
 const techsSorted = [...M.techs.values()].sort((a, b) => a.depth - b.depth || a.order.localeCompare(b.order));
-emit('/techs/', { title: 'Research', crumbs: [['/', 'Home'], [null, 'Research']], desc: 'All Factorio technologies with costs, prerequisites and unlocks.',
-  body: `<h1>Research</h1><p class="muted">${M.techs.size} technologies. See the <a href="/tech-tree/">tech tree</a> for prerequisites at a glance.</p>
+emit('/techs/', { title: 'Technologies', crumbs: [['/', 'Home'], [null, 'Technologies']], desc: 'All Factorio technologies with costs, prerequisites and unlocks.',
+  body: `<h1>Technologies</h1><p class="muted">${M.techs.size} technologies. See the <a href="/tech-tree/">technology tree</a> for prerequisites at a glance.</p>
 <div class="filter" data-filter="table#tt"><input id="rfilter" type="search" placeholder="Filter this table…" aria-label="Filter technologies"> <button data-dlc="all" class="on">All</button><button data-dlc="0">Base only</button><button data-dlc="1">Space Age</button></div>
 ${table(['Technology', { t: 'Cost (units)', num: 1 }, { t: 'Time / unit', num: 1 }, 'Science packs', { t: 'Depth', num: 1 }, 'Unlocks'], techsSorted.map(t => ({
     attrs: `data-dlc="${t.dlc ? 1 : 0}" data-packs="${esc(t.ingredients.map(i => i.name).join(' '))}"`,
@@ -303,7 +303,7 @@ for (const t of M.techs.values()) {
     + section('Effects', t.effects.length ? `<ul class="effects">${t.effects.map(e => `<li>${effectHtml(e)}</li>`).join('')}</ul>` : '')
     + section('Cost by level', levels.length > 1 ? table([{ t: 'Level', num: 1 }, { t: 'Units', num: 1 }], levels.map(([l, c]) => [num(l), num(c, esc(fmt(c)))])) : '')
     + section('Unlocked recipes', t.unlocks.length ? table(['Recipe', 'Ingredients', 'Results'], t.unlocks.map(id => M.recipes.get(id)).map(r => [`<a href="/recipe/${r.id}/">${esc(r.title)}</a>`, chips(r.ingredients.map(ingChip)), chips(r.results.map(resChip))]), { cls: 'compact' }) : '');
-  emit(`/tech/${t.id}/`, { title: t.title, desc: t.desc || `${t.title}: research cost, prerequisites and unlocks.`, crumbs: [['/', 'Home'], ['/techs/', 'Research'], [null, t.title]], body });
+  emit(`/tech/${t.id}/`, { title: t.title, desc: t.desc || `${t.title}: research cost, prerequisites and unlocks.`, crumbs: [['/', 'Home'], ['/techs/', 'Technologies'], [null, t.title]], body });
 }
 
 // tech tree: columns by depth, rows ordered by barycentre of prerequisites
@@ -328,8 +328,8 @@ for (const t of M.techs.values()) {
   const edges = [];
   for (const t of techsSorted) for (const p of t.prerequisites) { const a = pos.get(p), b = pos.get(t.id); const x1 = a.x + NW, y1 = a.y + NH / 2, x2 = b.x, y2 = b.y + NH / 2, mx = (x1 + x2) / 2; edges.push(`<path data-a="${p}" data-b="${t.id}" d="M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}"/>`); }
   const nodes = techsSorted.map(t => { const p = pos.get(t.id); return `<a class="tn${t.dlc ? ' dlc' : ''}" href="/tech/${t.id}/" style="left:${p.x}px;top:${p.y}px;width:${NW}px;height:${NH}px" data-id="${t.id}" data-pre="${[...ancestors(t.id)].join(' ')}" title="${esc(t.title)}">${ic('tech', t.id)}<span>${esc(t.title)}</span></a>`; }).join('');
-  emit('/tech-tree/', { title: 'Tech tree', crumbs: [['/', 'Home'], ['/techs/', 'Research'], [null, 'Tech tree']], desc: 'Interactive Factorio technology tree.',
-    body: `<h1>Tech tree</h1><p class="muted">Columns are prerequisite depth. Hover a technology to highlight everything it needs; Space Age techs have a purple edge.</p><div class="tree-wrap"><div class="tree" style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}" class="tedges">${edges.join('')}</svg>${nodes}</div></div>` });
+  emit('/tech-tree/', { title: 'Technology tree', crumbs: [['/', 'Home'], ['/techs/', 'Technologies'], [null, 'Technology tree']], desc: 'Interactive Factorio technology tree.',
+    body: `<h1>Technology tree</h1><p class="muted">Columns are prerequisite depth. Hover a technology to highlight everything it needs; Space Age technologies have a purple edge.</p><div class="tree-wrap"><div class="tree" style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}" class="tedges">${edges.join('')}</svg>${nodes}</div></div>` });
 }
 
 // ---------- buildings ----------
@@ -363,7 +363,7 @@ function entityBody(e) {
   const ap = e.proto.attack_parameters;
   const spawns = e.type === 'unit-spawner' ? (e.proto.result_units ?? []).map(u => Array.isArray(u) ? u[0] : u.unit).filter(Boolean) : [];
   return hero(item ? 'item' : 'entity', item ? item.id : e.id, e.title, dlcBadge(e), `${esc(M.kinds.get(e.kindSlug).title)} · ${esc(e.type)}${e.dlc ? ` · ${esc(e.dlcLabel)}` : ''}`, e.desc)
-    + stat([...rows, item ? ['Item', `<a href="/item/${item.id}/">${esc(item.title)}</a> (stack ${item.stack})`] : null, e.item && costChips(e) ? ['Cost', costChips(e)] : null, f.minable ? ['Mining time to pick up', `${fmt(f.minable)} s`] : null,
+    + stat([...rows, item ? ['Item', `<a href="/item/${item.id}/">${esc(item.title)}</a> (stack ${item.stack})`] : null, e.item && costChips(e) ? ['Cost', costChips(e)] : null, f.minable && e.type !== 'resource' ? ['Mining time', `${fmt(f.minable)} s`] : null,
       surf?.length ? ['Surface conditions', surf.map(c => `${esc(M.L.get('surface-property-name', c.property) ?? c.property)}${c.min != null ? ` ≥ ${fmt(c.min)}` : ''}${c.max != null ? ` ≤ ${fmt(c.max)}` : ''}`).join('; ')] : null,
       mined.length ? ['Yields', chips(mined.map(r => chip(r.type ?? 'item', r.name)))] : null, e.type === 'resource' && e.proto.minable?.required_fluid ? ['Needs fluid', `${chip('fluid', e.proto.minable.required_fluid)} (${fmt(e.proto.minable.fluid_amount)} per unit)`] : null,
       spawns.length ? ['Spawns', chips(spawns.map(u => chip('entity', u)))] : null,
@@ -440,15 +440,15 @@ emit('/calc/', { title: 'Production calculator', crumbs: [['/', 'Home'], [null, 
   scripts: [asset('calc.js'), asset('calc-ui.js')],
   body: `<h1>Production calculator</h1><p class="muted">Pick an item and a rate; choose machines per crafting category, optional modules, beacons and quality. Saved in the URL.</p><div id="calc" class="calc"><noscript>The calculator needs JavaScript.</noscript></div>` });
 
-emit('/', { title: 'Factorio Wiki', desc: 'Self-hosted, ad-free Factorio reference with Space Age: items, recipes, research, buildings and a production calculator.',
-  body: `<div class="welcome"><h1>Factorio Wiki</h1><p>A fast, ad-free reference generated from the game's own data (Factorio ${esc(VERSION)}, base + Space Age). Press <kbd>/</kbd> to search anywhere.</p><input id="bigq" type="search" placeholder="Search items, recipes, research, buildings…" autocomplete="off" aria-label="Search"></div>
+emit('/', { title: 'Factorio Wiki', desc: 'Self-hosted, ad-free Factorio reference with Space Age: items, recipes, technologies, buildings and a production calculator.',
+  body: `<div class="welcome"><h1>Factorio Wiki</h1><p>A fast, ad-free reference generated from the game's own data (Factorio ${esc(VERSION)}, base + Space Age). Press <kbd>/</kbd> to search anywhere.</p><input id="bigq" type="search" placeholder="Search items, recipes, technologies, buildings…" autocomplete="off" aria-label="Search"></div>
 <ul class="cards"><li><a href="/items/">${ic('item', 'iron-gear-wheel', 'cardic')}<b>Items</b><span>${M.items.size}</span></a></li><li><a href="/fluids/">${ic('fluid', 'crude-oil', 'cardic')}<b>Fluids</b><span>${M.fluids.size}</span></a></li><li><a href="/recipes/">${ic('item', 'electronic-circuit', 'cardic')}<b>Recipes</b><span>${visibleRecipes.length}</span></a></li>
-<li><a href="/techs/">${ic('item', 'automation-science-pack', 'cardic')}<b>Research</b><span>${M.techs.size}</span></a></li><li><a href="/tech-tree/">${ic('item', 'logistic-science-pack', 'cardic')}<b>Tech tree</b></a></li><li><a href="/machines/">${ic('item', 'assembling-machine-2', 'cardic')}<b>Buildings</b><span>${M.entities.size}</span></a></li>
+<li><a href="/techs/">${ic('item', 'automation-science-pack', 'cardic')}<b>Technologies</b><span>${M.techs.size}</span></a></li><li><a href="/tech-tree/">${ic('item', 'logistic-science-pack', 'cardic')}<b>Technology tree</b></a></li><li><a href="/machines/">${ic('item', 'assembling-machine-2', 'cardic')}<b>Buildings</b><span>${M.entities.size}</span></a></li>
 <li><a href="/space/">${ic('item', 'space-platform-foundation', 'cardic')}<b>Space</b><span>${M.planets.size}</span></a></li><li><a href="/quality/">${ic('quality', 'legendary', 'cardic')}<b>Quality</b></a></li><li><a href="/calc/">${ic('item', 'production-science-pack', 'cardic')}<b>Calculator</b></a></li></ul>
 <h2>Quick links</h2><div class="chips">${['firearm-magazine', 'transport-belt', 'assembling-machine-3', 'electric-furnace', 'rocket-part', 'productivity-module-3', 'beacon', 'nuclear-reactor'].filter(i => M.items.has(i)).map(i => chip('item', i)).join('')}</div>
 <h2>Space Age content</h2><p class="muted">Anything marked <span class="badge dlc">Space Age</span> needs the expansion (this includes quality, elevated rails and the recycler).</p>` });
 write('404.html', page({ title: 'Not found', path: '/404.html', noindex: true, body: '<section class="notfound"><h1>Not found</h1><p>Try the search box above, or head <a href="/">home</a>.</p></section>' }));
-write('favicon.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="9" fill="#f5a623"/><circle cx="16" cy="16" r="4" fill="#1b1b1e"/><g fill="#f5a623"><rect x="14" y="2" width="4" height="6" rx="1"/><rect x="14" y="24" width="4" height="6" rx="1"/><rect x="2" y="14" width="6" height="4" rx="1"/><rect x="24" y="14" width="6" height="4" rx="1"/></g></svg>');
+write('favicon.svg', fs.readFileSync(path.join(ROOT, 'assets/icon.svg')));
 
 // icons into site
 for (const [k, file] of iconFiles) { const dest = path.join(OUT, 'icons', k + '.png'); fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.copyFileSync(file, dest); }
@@ -459,10 +459,10 @@ const add = (type, label, o) => entries.push({ n: o.title, i: o.id, u: `/${type}
 for (const it of M.items.values()) add('item', 'Item', it);
 for (const f of M.fluids.values()) add('fluid', 'Fluid', f);
 for (const e of M.entities.values()) if (!(e.item && M.items.get(e.item)?.title === e.title)) add('entity', M.kinds.get(e.kindSlug).title, e);
-for (const t of M.techs.values()) add('tech', 'Research', t);
+for (const t of M.techs.values()) add('tech', 'Technology', t);
 for (const p of M.planets.values()) add('planet', 'Space', p);
 for (const r of visibleRecipes) if (![...M.items.values(), ...M.fluids.values()].some(x => x.title === r.title)) add('recipe', 'Recipe', { ...r, h: 1 });
-for (const [u, n] of [['/calc/', 'Production calculator'], ['/tech-tree/', 'Tech tree'], ['/space/', 'Space & connections'], ['/quality/', 'Quality'], ['/modules/', 'Modules'], ['/ammo/', 'Ammunition'], ['/asteroids/', 'Asteroids'], ['/categories/', 'Crafting categories']]) entries.push({ n, i: n, u, t: 'Page', ic: null, h: 0 });
+for (const [u, n] of [['/calc/', 'Production calculator'], ['/tech-tree/', 'Technology tree'], ['/space/', 'Space & connections'], ['/quality/', 'Quality'], ['/modules/', 'Modules'], ['/ammo/', 'Ammunition'], ['/asteroids/', 'Asteroids'], ['/categories/', 'Crafting categories']]) entries.push({ n, i: n, u, t: 'Page', ic: null, h: 0 });
 write('search.json', JSON.stringify(entries));
 write('robots.txt', `User-agent: *\nAllow: /\nSitemap: ${SITE_URL}/sitemap.xml\n`);
 write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${pages.filter(p => !p.startsWith('/recipe/') || true).map(p => `<url><loc>${esc(SITE_URL + p)}</loc></url>`).join('')}</urlset>`);
