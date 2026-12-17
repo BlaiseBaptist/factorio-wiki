@@ -46,7 +46,7 @@ Defaults live in `gen/config.mjs`; override with env vars at gen time:
 GET/HEAD only, no directory listings or dotfiles, custom 404, conservative security headers (CSP allows only same-origin assets).
 Any non-default port or host turns on the purple dev theme (`--prod` / `--dev` force it). Run it under launchd as
 `com.blaise.factorio-wiki.serve`; `deploy.sh` fast-forwards `main`, runs `build.sh`, kickstarts that job and checks `127.0.0.1:8749`.
-Expose it with Tailscale Serve/Funnel as `factorio.tail2b35ba.ts.net`.
+Public traffic reaches it through the shared nginx proxy at `/factorio/` (see below).
 
 ## Tests
 
