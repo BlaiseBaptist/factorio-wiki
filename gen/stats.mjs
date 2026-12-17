@@ -11,20 +11,20 @@ const sizeOf = p => {
 /** key -> [label, formatter name, unit/extra]. Order here is the order of rows on entity pages. */
 export const FIELDS = {
   health: ['Health', 'int'], size: ['Size', 'size'], craftSpeed: ['Crafting speed', 'num'], power: ['Power / heat', 'power'], drain: ['Drain', 'power'],
-  energyType: ['Energy source', 'str'], fuelCats: ['Fuel categories', 'list'], effectivity: ['Effectivity', 'pct'], pollution: ['Pollution', 'per-min'],
+  energyType: ['Energy source', 'str'], fuelCats: ['Fuel categories', 'list'], effectivity: ['Efficiency', 'pct'], pollution: ['Pollution', 'per-min'],
   slots: ['Module slots', 'int'], baseProd: ['Base productivity', 'pct'], allowed: ['Allowed module effects', 'list'], cats: ['Crafting categories', 'list'],
   miningSpeed: ['Mining speed', 'num'], area: ['Mining area', 'size'], resCats: ['Resource categories', 'list'], drainPct: ['Resource drain', 'pct-raw'],
   labSpeed: ['Research speed', 'num'], inputs: ['Science pack inputs', 'list'],
-  beltSpeed: ['Throughput', 'items-s'], maxDist: ['Max underground distance', 'int'],
-  swings: ['Rotations / second', 'num'], handBonus: ['Hand size bonus', 'int'], filters: ['Filter slots', 'int'], energyMove: ['Energy / movement', 'energy'],
-  wire: ['Wire reach', 'tiles'], supply: ['Supply area', 'size'], beaconEff: ['Distribution effectivity', 'num'], beaconRange: ['Range', 'size'],
-  production: ['Power output', 'power'], capacity: ['Energy capacity', 'energy'], fluidUse: ['Fluid usage', 'per-s'], maxTemp: ['Max temperature', 'temp'], neighbour: ['Neighbour bonus', 'num'],
+  beltSpeed: ['Throughput', 'items-s'], maxDist: ['Max. length', 'int'],
+  swings: ['Rotation speed', 'deg-s'], handBonus: ['Hand stack size bonus', 'int'], filters: ['Filter slots', 'int'], energyMove: ['Energy / movement', 'energy'],
+  wire: ['Wire reach', 'tiles'], supply: ['Supply area', 'size'], beaconEff: ['Distribution efficiency', 'num'], beaconRange: ['Range', 'size'],
+  production: ['Power output', 'power'], capacity: ['Energy capacity', 'energy'], fluidUse: ['Fluid consumption', 'per-s'], maxTemp: ['Max. temperature', 'temp'], neighbour: ['Neighbor bonus', 'num'],
   inv: ['Inventory slots', 'int'], radiusC: ['Construction radius', 'tiles'], radiusL: ['Logistics radius', 'tiles'], robotSlots: ['Robot slots', 'int'], matSlots: ['Repair slots', 'int'],
-  speedTiles: ['Speed', 'tiles-s'], payload: ['Payload', 'int'], pump: ['Pumping speed', 'per-s'], volume: ['Fluid capacity', 'int'],
+  speedTiles: ['Speed', 'tiles-s'], payload: ['Payload', 'int'], pump: ['Pumping speed', 'per-s'], volume: ['Storage volume', 'int'],
   maxSpeedKmh: ['Max speed', 'kmh'], weight: ['Weight', 'int'], braking: ['Braking force', 'int'], maxPower: ['Max power', 'power'],
-  range: ['Range', 'tiles'], minRange: ['Min range', 'tiles'], shots: ['Shots / second', 'num'], ammoCat: ['Ammo category', 'str'], dmgMod: ['Damage modifier', 'num'], dps: ['Base DPS (energy/fluid)', 'num'], rotation: ['Rotation speed', 'num'],
+  range: ['Range', 'tiles'], minRange: ['Minimum range', 'tiles'], shots: ['Shooting speed', 'per-s'], ammoCat: ['Ammo category', 'str'], dmgMod: ['Damage modifier', 'num'], dps: ['Base DPS (energy/fluid)', 'num'], rotation: ['Rotation speed', 'num'],
   miningTime: ['Mining time', 'num'], resCat: ['Resource category', 'str'], infinite: ['Infinite resource', 'str'], moveSpeed: ['Movement speed', 'tiles-s'],
-  territory: ['Territory radius', 'tiles'], reveal: ['Sector reveal range', 'int'], minable: ['Mining time to pick up', 'num'],
+  territory: ['Territory radius', 'tiles'], reveal: ['Sector reveal range', 'int'], minable: ['Mining time', 'num'],
 };
 
 export function fmtField(kind, v) {
@@ -42,6 +42,7 @@ export function fmtField(kind, v) {
     case 'per-min': return `${fmtNum(v, 4)} /min`;
     case 'tiles': return `${fmtNum(v, 4)} tiles`;
     case 'tiles-s': return `${fmtNum(v, 4)} tiles/s`;
+    case 'deg-s': return `${fmtNum(v, 4)}°/s`;
     case 'kmh': return `${fmtNum(v, 4)} km/h`;
     case 'temp': return `${fmtNum(v, 4)} °C`;
     case 'list': return Array.isArray(v) ? v.join(', ') : String(v);
@@ -103,7 +104,7 @@ export function computeStats(M) {
     set('labSpeed', num(p.researching_speed)); set('inputs', p.inputs?.map(n => M.items.get(n)?.title ?? n));
     if (['transport-belt', 'underground-belt', 'splitter', 'loader', 'loader-1x1', 'lane-splitter'].includes(p.type)) set('beltSpeed', num(p.speed) * 480);
     set('maxDist', num(p.max_distance));
-    if (p.type === 'inserter') { set('swings', num(p.rotation_speed) * 60); set('handBonus', num(p.stack_size_bonus)); set('filters', num(p.filter_count)); set('energyMove', parseEnergy(p.energy_per_movement)); }
+    if (p.type === 'inserter') { set('swings', num(p.rotation_speed) * 60 * 360); set('handBonus', num(p.stack_size_bonus)); set('filters', num(p.filter_count)); set('energyMove', parseEnergy(p.energy_per_movement)); }
     set('wire', num(p.maximum_wire_distance));
     if (p.type === 'electric-pole') { const s = num(p.supply_area_distance) * 2; set('supply', s ? [s, s] : null); }
     if (p.type === 'beacon') { const s = 3 + 2 * (p.supply_area_distance ?? 0); set('beaconRange', [s, s]); set('beaconEff', num(p.distribution_effectivity)); }
