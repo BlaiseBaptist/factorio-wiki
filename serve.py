@@ -28,9 +28,10 @@ def parse_config(argv=None):
 ROOT, PORT, HOST, DEV = parse_config()
 
 DEV_CSS = """
-:root{--bg:#1a1424;--panel:#271d33;--panel2:#33253f;--line:#54395f;--fg:#f1e9f5;--muted:#b6a5c2;--accent:#cc9eff;--accent2:#f5a623;--link:#ffbf5e;--focus:#cc9eff;--header-bg:#140d1fee;--code-bg:#150e1f;--code-inline:#3a2a47;--inset:#170f21;--row-hover:#3a2a47;--btn-bg:#3d2a4a;--btn-hover:#533562;--btn-line:#b07a45;--on-bg:#4e3262;--dev-glow:#8c52ff38}
+:root{--bg:#1a1424;--panel:#271d33;--panel2:#33253f;--line:#54395f;--fg:#f1e9f5;--muted:#b6a5c2;--accent:#f5a623;--accent2:#cc9eff;--link:#ffbf5e;--focus:#cc9eff;--header-bg:#140d1fee;--code-bg:#150e1f;--code-inline:#3a2a47;--inset:#170f21;--row-hover:#3a2a47;--btn-bg:#3d2a4a;--btn-hover:#533562;--btn-line:#b07a45;--on-bg:#4e3262;--dev-glow:#8c52ff38}
 body{background:radial-gradient(circle at top center,var(--dev-glow) 0%,var(--bg) 520px)}
 header.top{box-shadow:0 2px 18px var(--dev-glow)}
+header.top{border-bottom:2px solid #b07aff}
 .brand::after{content:"DEV";font-size:.66rem;line-height:1;letter-spacing:.08em;padding:.22em .5em;border-radius:99px;background:#552b96;border:1px solid #d4b2ff;color:#f7f0ff;font-weight:700}
 footer{background:var(--code-bg)}
 """.strip().encode()
