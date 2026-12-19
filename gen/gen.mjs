@@ -8,7 +8,8 @@ import { buildModel, MODS, KINDS, normalizeRaw, fmtSI, fmtNum, techCost, evalFor
 import { computeStats, FIELDS, fmtField, KIND_COLS, sortValue } from './stats.mjs';
 import { fetchIcons } from './icons.mjs';
 import { buildCalcData } from './calcdata.mjs';
-import { SISTERS, SITE_URL, BASE_PATH } from './config.mjs';
+import { SITE_URL, BASE_PATH } from './config.mjs';
+import { WIKIS_NAV, wikisFooterLink, wikisBody } from './wikis.mjs';
 import { rebaseTree } from './rebase.mjs';
 
 const t0 = Date.now();
@@ -112,10 +113,10 @@ function page({ title, body, crumbs = [], desc = '', path: p = '/', scripts = []
 <link rel="canonical" href="${esc(SITE_URL + p)}"><meta property="og:title" content="${esc(full)}"><meta property="og:site_name" content="Factorio Wiki"><meta property="og:url" content="${esc(SITE_URL + p)}">${noindex ? '<meta name="robots" content="noindex">' : ''}
 <link rel="icon" href="/favicon.png" type="image/png"><link rel="apple-touch-icon" href="/favicon.png"><link rel="stylesheet" href="${ASSET.base}"><link rel="stylesheet" href="${ASSET.css}"></head>
 <body><header class="top"><a class="brand" href="/"><img src="/favicon.png" alt="" class="logo">Factorio&nbsp;Wiki</a>
-<nav>${NAV.map(([h, l]) => `<a href="${h}"${p.startsWith(h) && h !== '/' ? ' class="cur"' : ''}>${l}</a>`).join('')}${SISTERS.map(w => `<a class="sister" href="${esc(w.url)}" rel="noopener" title="Sister wiki">${esc(w.name)} ↗</a>`).join('')}</nav>
+<nav>${NAV.map(([h, l]) => `<a href="${h}"${p.startsWith(h) && h !== '/' ? ' class="cur"' : ''}>${l}</a>`).join('')}<a class="wikis${p === WIKIS_NAV[0] ? ' cur' : ''}" href="${WIKIS_NAV[0]}">${WIKIS_NAV[1]}</a></nav>
 <div class="search"><input id="q" type="search" placeholder="Search…  ( / )" autocomplete="off" aria-label="Search"><div id="results"></div></div></header>
 <main>${crumbs.length ? `<div class="crumbs">${crumbs.map(([h, l]) => h ? `<a href="${h}">${esc(l)}</a>` : `<span>${esc(l)}</span>`).join(' › ')}</div>` : ''}${body}</main>
-<footer>Generated from Factorio <b>${esc(VERSION)}</b> (base + Space Age) game data · built ${new Date().toISOString().slice(0, 10)} · ${SISTERS.map(w => `<a href="${esc(w.url)}" rel="noopener">${esc(w.name)}</a>`).join(' · ')} · icons © Wube Software via the <a href="https://wiki.factorio.com/">official wiki</a></footer>
+<footer>Generated from Factorio <b>${esc(VERSION)}</b> (base + Space Age) game data · built ${new Date().toISOString().slice(0, 10)} · ${wikisFooterLink()} · icons © Wube Software via the <a href="https://wiki.factorio.com/">official wiki</a></footer>
 <script src="${ASSET.app}" defer></script>${scripts.map(s => `<script src="${s}" defer></script>`).join('')}</body></html>`;
 }
 const ASSET = { base: asset('base.css'), css: asset('style.css'), app: asset('app.js') };
@@ -396,6 +397,7 @@ for (const k of kindList) {
   emit(`/machines/${k.slug}/`, { title: k.title, desc: k.blurb, crumbs: [['/', 'Home'], ['/machines/', 'Buildings'], [null, k.title]],
     body: `<h1>${esc(k.title)}</h1><p class="muted">${esc(k.blurb)} Click a column to sort.</p>${kindTable(k)}${k.slug === 'turrets' ? `<h2>Ammo</h2><p><a href="/ammo/">All ammunition</a></p>` : ''}` });
 }
+emit(WIKIS_NAV[0], { title: 'Wikis', crumbs: [['/', 'Home'], [null, 'Wikis']], desc: 'The other self-hosted game wikis.', body: wikisBody('factorio') });
 emit('/ammo/', { title: 'Ammunition', crumbs: [['/', 'Home'], ['/machines/', 'Buildings'], [null, 'Ammunition']], desc: 'Factorio ammo damage comparison.', body: `<h1>Ammunition</h1><p class="muted">Direct damage extracted from the prototype data (projectile and stream damage included; secondary and area effects are not).</p>${ammoPage()}` });
 emit('/modules/', { title: 'Modules', crumbs: [['/', 'Home'], ['/machines/', 'Buildings'], [null, 'Modules']], desc: 'Factorio module effects by tier.', body: `<h1>Modules</h1><p class="muted">Effects per module. Beacons transmit only speed, consumption and pollution effects.</p>${modulePage()}` });
 emit('/machines/', { title: 'Buildings', crumbs: [['/', 'Home'], [null, 'Buildings']], desc: 'Factorio buildings grouped by kind with sortable comparison tables.',
@@ -467,4 +469,4 @@ write('search.json', JSON.stringify(entries));
 write('robots.txt', `User-agent: *\nAllow: /\nSitemap: ${SITE_URL}/sitemap.xml\n`);
 write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${pages.filter(p => !p.startsWith('/recipe/') || true).map(p => `<url><loc>${esc(SITE_URL + p)}</loc></url>`).join('')}</urlset>`);
 rebaseTree(OUT, BASE_PATH);
-log(`wrote ${pages.length} pages to ${OUT} in ${((Date.now() - t0) / 1000).toFixed(1)}s (sisters: ${SISTERS.map(w => w.url).join(' ')}, site: ${SITE_URL}, base: ${BASE_PATH || '/'})`);
+log(`wrote ${pages.length} pages to ${OUT} in ${((Date.now() - t0) / 1000).toFixed(1)}s (site: ${SITE_URL}, base: ${BASE_PATH || '/'})`);
