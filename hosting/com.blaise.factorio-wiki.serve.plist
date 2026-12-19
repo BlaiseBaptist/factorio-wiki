@@ -3,8 +3,9 @@
 <plist version="1.0"><dict>
 <key>Label</key><string>com.blaise.factorio-wiki.serve</string>
 <key>ProgramArguments</key><array>
-<string>/opt/homebrew/bin/python3</string><string>/Users/blaise/factorio-wiki/serve.py</string><string>8749</string><string>/Users/blaise/factorio-wiki/build/site</string>
+<string>/Users/blaise/factorio-wiki/packages/wiki-serve/target/release/wiki-serve</string><string>8749</string><string>/Users/blaise/factorio-wiki/build/site</string>
 </array>
+<key>WorkingDirectory</key><string>/Users/blaise/factorio-wiki</string>
 <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
 <key>StandardErrorPath</key><string>/Users/blaise/factorio-wiki/logs/serve.log</string>
 </dict></plist>

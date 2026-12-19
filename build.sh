@@ -2,7 +2,7 @@
 # Rebuild the wiki: resolve the latest stable headless Factorio (or $FACTORIO_VERSION), dump data.raw in docker, generate the static site.
 set -euo pipefail
 cd "$(dirname "$0")"
-export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+export PATH="/opt/homebrew/opt/rustup/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 # One build at a time: concurrent runs share build/next and would clobber each other.
 mkdir -p build
 if ! mkdir build/.lock 2>/dev/null; then
@@ -42,6 +42,8 @@ if [[ "$(cat vendor/dump.version 2>/dev/null)" != "$VER" || ! -s "$DUMP" ]]; the
   echo "$VER" > vendor/dump.version
 fi
 rm -rf build/next && mkdir -p build/next
+# The static server (packages/wiki-serve, shared by every wiki); deploy.sh restarts it.
+cargo build -q --release --manifest-path packages/wiki-serve/Cargo.toml
 OUT=build/next node gen/gen.mjs
 # atomic-ish swap so the live site never serves a half-built tree
 rm -rf build/old; [[ -d build/site ]] && mv build/site build/old; mv build/next build/site; rm -rf build/old
