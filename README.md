@@ -25,7 +25,7 @@ build never fails on icons (`NO_ICONS=1` skips fetching). Tech icons reuse the f
 
 Sources: `gen/gen.mjs` (pages), `gen/model.mjs` (items, recipes, techs, entities), `gen/stats.mjs` (entity stats, ammo, modules),
 `gen/locale.mjs` (cfg and strings), `gen/calc.js` (calculator maths, shared by browser and tests), `gen/calcdata.mjs`,
-`gen/icons.mjs`, `gen/rebase.mjs` (`BASE_PATH` rewriting), front end in `gen/app.js`, `gen/calc-ui.js`, `gen/style.css`, and `serve.py`.
+`gen/icons.mjs`, `gen/rebase.mjs` (`BASE_PATH` rewriting), front end in `gen/app.js`, `gen/calc-ui.js`, `gen/style.css`, and the server, `packages/wiki-serve`.
 
 ## Configuration
 
@@ -37,17 +37,18 @@ Defaults live in `gen/config.mjs`.
 | `BASE_PATH` | `''` | prefix for every root-relative link (gen time) |
 | `FACTORIO_VERSION` | latest stable headless | pin a version (`build.sh`) |
 | `NO_ICONS` | unset | `1` skips icon fetching (gen time) |
-| `BIND_HOST` | `127.0.0.1` | `serve.py` bind address |
+| `BIND_HOST` | `127.0.0.1` | server bind address |
 
 ## Build, test, serve, deploy
 
 - `./build.sh`: full rebuild. `npm run build` runs only `gen/gen.mjs` against an existing dump.
 - `npm test`: node's built-in runner, no dependencies. Covers locale parsing, the data model (small fixture), calculator maths,
-  `BASE_PATH` rebasing, `serve.py` dev mode and the shared `base.css` / `wikis` tests.
-- `python3 serve.py [port] [root]` serves `build/site` (defaults: port **8749**, root `build/site`, host from `BIND_HOST`). GET/HEAD
+  `BASE_PATH` rebasing and the shared `base.css` / `wikis` / server tests.
+- `packages/wiki-serve/target/release/wiki-serve [port] [root] [host]` (Rust, `packages/wiki-serve`, built by `build.sh`) serves `build/site` (defaults: port **8749**, root `build/site`, host from `BIND_HOST`). GET/HEAD
   only, no directory listings or dotfiles, custom 404, conservative security headers (CSP allows only same-origin assets). Any
-  non-default port or host turns on the purple dev theme (`--dev` / `--prod` force it, as do `WIKI_DEV` / `DEV`).
-- `./deploy.sh` fast-forwards `main` to `origin/main`, runs `build.sh`, kickstarts `com.blaise.factorio-wiki.serve` and checks
+  non-default port or host turns on the dev theme in `hosting/dev-theme.css` (`--dev` / `--prod` force it, as do `WIKI_DEV` / `DEV`).
+  The default port is in `hosting/serve.conf`.
+- `./deploy.sh` fast-forwards `main` to `origin/main`, runs `build.sh`, installs or kickstarts `com.blaise.factorio-wiki.serve` and checks
   `127.0.0.1:8749`.
 - launchd jobs in `hosting/`: `com.blaise.factorio-wiki.serve` (server) and `com.blaise.factorio-wiki.build` (nightly rebuild, 05:47).
 
@@ -63,7 +64,7 @@ Defaults live in `gen/config.mjs`.
 Tailscale can't make subdomains under one machine's name, so every wiki is its own userspace `tailscaled` node on blaises-mini
 (`hosting/com.blaise.tailscaled-<name>.plist`, state in `~/.local/state/ts-<name>`). blaises-mini itself has no public Funnel.
 
-Each node's Funnel points straight at that wiki's `serve.py`:
+Each node's Funnel points straight at that wiki's server:
 
 | wiki | URL | local server |
 | --- | --- | --- |
@@ -82,7 +83,9 @@ in mindustry-wiki and sync (below).
 ## Shared files
 
 Byte-identical in every wiki repo: `gen/base.css` (design system: header, nav, Wikis link, search, tables, chips, cards, forms,
-footer, 404), `gen/wikis.mjs` (the list behind `/wikis/`) and their tests (`tests/base-css.test.mjs`, `tests/wikis.test.mjs`).
+footer, 404), `gen/wikis.mjs` (the list behind `/wikis/`) and their tests (`tests/base-css.test.mjs`, `tests/wikis.test.mjs`), and the static server `packages/wiki-serve` with
+`tests/wiki-serve.test.mjs` and `tests/helpers/wiki-serve.mjs`. `hosting/serve.conf` (port) and `hosting/dev-theme.css` are this
+site's own.
 `base.css` uses only CSS variables for color; each site's `gen/style.css` defines its palette in `:root`. The base-css test rejects
 hard-coded colors and palettes missing a contract variable. The canonical copies live in mindustry-wiki: edit them there and run
 its `scripts/sync-shared.sh`, which copies them into every sister checkout.

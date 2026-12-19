@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Log a wiki's userspace Tailscale node in and point its Funnel at the wiki's serve.py.
+# Log a wiki's userspace Tailscale node in and point its Funnel at the wiki's server.
 # Usage: hosting/join-tailnet.sh NAME PORT   (e.g. space-engineers 8751)
 # Needs ~/Library/LaunchAgents/com.blaise.tailscaled-NAME.plist bootstrapped. Prints a login URL to open
 # the first time; the node then answers at https://NAME.<tailnet>.ts.net.
