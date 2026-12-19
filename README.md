@@ -63,23 +63,21 @@ Defaults live in `gen/config.mjs`.
 Tailscale can't make subdomains under one machine's name, so every wiki is its own userspace `tailscaled` node on blaises-mini
 (`hosting/com.blaise.tailscaled-<name>.plist`, state in `~/.local/state/ts-<name>`). blaises-mini itself has no public Funnel.
 
-| wiki | URL | local server | Funnel target |
-| --- | --- | --- | --- |
-| Factorio (this repo) | <https://factorio.tail2b35ba.ts.net> | 127.0.0.1:8749 | nginx on 127.0.0.1:8740 |
-| Mindustry | <https://mindustry.tail2b35ba.ts.net> | 127.0.0.1:8747 | nginx on 127.0.0.1:8740 |
-| shapez.io | <https://shapez.tail2b35ba.ts.net> | 127.0.0.1:8750 | nginx on 127.0.0.1:8740 |
-| Space Engineers | <https://space-engineers.tail2b35ba.ts.net> | 127.0.0.1:8751 | serve.py directly |
-| Space Engineers 2 | <https://space-engineers-2.tail2b35ba.ts.net> | 127.0.0.1:8752 | serve.py directly |
-| shapez 2 | <https://shapez2.tail2b35ba.ts.net> | 127.0.0.1:8753 | serve.py directly |
-| Elden Ring Nightreign | <https://nightreign.tail2b35ba.ts.net> | 127.0.0.1:8754 | serve.py directly |
+Each node's Funnel points straight at that wiki's `serve.py`:
 
-- The first three Funnel to one nginx proxy on `127.0.0.1:8740` ([hosting/nginx.conf](hosting/nginx.conf), launchd
-  `com.blaise.wiki-nginx`). It picks the backend by `Host` (or `X-Forwarded-Host`): `factorio.*` and `shapez.*` go to their own
-  servers, anything else to Mindustry. Headers pass through untouched, so Mindustry's blueprint admin check still sees
-  `Tailscale-User-Login`. After editing, reload with `launchctl kickstart -k gui/$(id -u)/com.blaise.wiki-nginx`.
-- To add a wiki: serve it on its own port, copy a `com.blaise.tailscaled-*.plist` under the new name into
-  `~/Library/LaunchAgents` and bootstrap it, then run `hosting/join-tailnet.sh NAME PORT` and open the login URL it prints (PORT
-  defaults to 8740, the nginx proxy). Add the wiki to `gen/wikis.mjs` in mindustry-wiki and sync (below).
+| wiki | URL | local server |
+| --- | --- | --- |
+| Factorio (this repo) | <https://factorio.tail2b35ba.ts.net> | 127.0.0.1:8749 |
+| Mindustry | <https://mindustry.tail2b35ba.ts.net> | 127.0.0.1:8747 |
+| shapez.io | <https://shapez.tail2b35ba.ts.net> | 127.0.0.1:8750 |
+| Space Engineers | <https://space-engineers.tail2b35ba.ts.net> | 127.0.0.1:8751 |
+| Space Engineers 2 | <https://space-engineers-2.tail2b35ba.ts.net> | 127.0.0.1:8752 |
+| shapez 2 | <https://shapez2.tail2b35ba.ts.net> | 127.0.0.1:8753 |
+| Elden Ring Nightreign | <https://nightreign.tail2b35ba.ts.net> | 127.0.0.1:8754 |
+
+To add a wiki: serve it on its own port, copy a `com.blaise.tailscaled-*.plist` under the new name into `~/Library/LaunchAgents`
+and bootstrap it, then run `hosting/join-tailnet.sh NAME PORT` and open the login URL it prints. Add the wiki to `gen/wikis.mjs`
+in mindustry-wiki and sync (below).
 
 ## Shared files
 
