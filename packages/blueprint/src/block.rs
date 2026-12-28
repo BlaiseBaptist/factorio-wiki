@@ -334,11 +334,7 @@ fn reversed(b: &[Load]) -> Vec<Load> {
 /// Sizes a configuration without building it.
 fn draft(req: &Request, st: &Stage, crafts: f64, cfg: Config) -> Option<Draft> {
     let m = &req.machines[&st.machine];
-    let direct_only = |s: &Side| {
-        side_rows(s, cfg.flank)
-            .first()
-            .is_none_or(|r| !matches!(r, Row::Slot))
-    };
+    let direct_only = |s: &Side| side_rows(s, cfg.flank).first().is_none_or(|r| !matches!(r, Row::Slot));
     let room = |s: &Side| {
         if direct_only(s) {
             0

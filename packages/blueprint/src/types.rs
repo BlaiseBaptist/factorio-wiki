@@ -34,6 +34,8 @@ pub struct Request {
     pub pole: Pole,
     /// Tiles from one end of a pipe-to-ground pair to the other.
     pub pipe_reach: i32,
+    /// Longest side of the area one connected pipeline may span.
+    pub pipe_extent: i32,
     pub machines: BTreeMap<String, Machine>,
     pub stages: Vec<Stage>,
     pub targets: Vec<Target>,

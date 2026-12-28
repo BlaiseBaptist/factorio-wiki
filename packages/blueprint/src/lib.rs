@@ -25,6 +25,15 @@ use types::*;
 /// Beyond this many machines a blueprint is unwieldy and slow to search for.
 pub const MAX_MACHINES: usize = 1500;
 
+fn too_big(machines: f64) -> Result<(), String> {
+    if machines <= MAX_MACHINES as f64 {
+        return Ok(());
+    }
+    Err(format!(
+        "it needs about {machines} machines, more than one blueprint can hold ({MAX_MACHINES})"
+    ))
+}
+
 pub fn solve(req: &Request) -> Result<Layout, String> {
     for st in &req.stages {
         let m = req
@@ -45,25 +54,22 @@ pub fn solve(req: &Request) -> Result<Layout, String> {
         }
     }
     let machines: f64 = req.stages.iter().map(|s| (s.crafts / s.speed).ceil()).sum();
-    if machines > MAX_MACHINES as f64 {
-        return Err(format!(
-            "it needs about {machines} machines, more than one blueprint can hold ({MAX_MACHINES})"
-        ));
-    }
+    too_big(machines)?;
     let both: Vec<bool> = (0..req.stages.len())
         .map(|s| units::lane_pairs(&req.stages[s]).is_some_and(|p| block::both_lanes(req, s, &p)))
         .collect();
-    let first = arrange(req, &both, f64::INFINITY)?;
-    // Long rows leave gaps beside short ones, so try shorter rows when the first layout is lopsided.
-    if first.w > first.h * 3 / 2 {
-        let row = ((first.w * first.h) as f64).sqrt();
-        if let Ok(second) = arrange(req, &both, row) {
-            if second.w * second.h < first.w * first.h {
-                return Ok(second);
-            }
-        }
+    let first = arrange(req, &both, f64::INFINITY);
+    // Long rows leave gaps beside short ones and can outgrow a pipeline, so then try shorter rows.
+    let row = match &first {
+        Ok(l) if l.w <= l.h * 3 / 2 => return first,
+        Ok(l) => ((l.w * l.h) as f64).sqrt(),
+        Err(_) => 100.0,
+    };
+    match (first, arrange(req, &both, row)) {
+        (Ok(a), Ok(b)) => Ok(if b.w * b.h < a.w * a.h { b } else { a }),
+        (Err(_), Ok(b)) => Ok(b),
+        (first, _) => first,
     }
-    Ok(first)
 }
 
 fn arrange(req: &Request, both: &[bool], row: f64) -> Result<Layout, String> {
@@ -71,6 +77,10 @@ fn arrange(req: &Request, both: &[bool], row: f64) -> Result<Layout, String> {
     if plan.units.is_empty() {
         return Err("there is nothing to build".into());
     }
+    // Splitting into units rounds machines up more often than the estimate.
+    let count = |u: &units::Unit| (u.crafts / req.stages[u.stage].speed - 1e-9).ceil();
+    let machines: f64 = plan.units.iter().map(count).sum();
+    too_big(machines)?;
     let mut cache: BTreeMap<(usize, u64), usize> = BTreeMap::new();
     let mut choices: Vec<Vec<block::Choice>> = Vec::new();
     for (i, u) in plan.units.iter().enumerate() {
@@ -115,7 +125,12 @@ fn arrange(req: &Request, both: &[bool], row: f64) -> Result<Layout, String> {
                         best = Some(l);
                         break;
                     }
-                    Err(e) => fault = e,
+                    Err(e) => {
+                        fault = e;
+                        if fault == check::TOO_LONG {
+                            break;
+                        }
+                    }
                 }
             }
         }

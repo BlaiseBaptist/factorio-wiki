@@ -28,7 +28,7 @@ export function chance(r) {
 /** Expected output amount of one result entry (probabilities and min/max ranges averaged). */
 export function expectedAmount(r) {
   const base = r.amount != null ? r.amount : ((r.amount_min ?? 0) + (r.amount_max ?? 0)) / 2;
-  return base * chance(r) + (r.extra_count_fraction ?? 0);
+  return (base + (r.extra_count_fraction ?? 0)) * chance(r);
 }
 /** Normalise a recipe's categories (2.1: `categories`; 2.0: `category` + `additional_categories`). */
 export function recipeCategories(r) {

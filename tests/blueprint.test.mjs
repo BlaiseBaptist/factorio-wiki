@@ -28,7 +28,7 @@ const data = {
   bp: {
     belts: [belt('transport-belt', 15, 5), belt('fast-transport-belt', 30, 7)],
     near: [{ name: 'inserter', rate: 0.75 }, { name: 'fast-inserter', rate: 2.1 }], far: [{ name: 'long-handed-inserter', rate: 1.05 }],
-    pole: { name: 'medium-electric-pole', supply: 3, wire: 9 }, pipeReach: 10, boxes: {}, parts: {}, spoils: [],
+    pole: { name: 'medium-electric-pole', supply: 3, wire: 9 }, pipeReach: 10, pipeExtent: 280, where: {}, boxes: {}, parts: {}, spoils: [],
     machines: {
       furnace: shape({ type: 'furnace' }), stove: shape({ type: 'furnace', electric: false, fuel: { key: 'item:coal', value: 4e6 } }), assembler: shape(),
       chem: shape({ in: [{ x: 0, y: 0, d: 0 }, { x: 2, y: 0, d: 0 }], out: [{ x: 0, y: 2, d: 2 }, { x: 2, y: 2, d: 2 }] }),
@@ -67,6 +67,13 @@ test('fluids come in through a pipe', () => {
   assert.ok(a.ents.some(([n]) => n.startsWith('pipe')));
 });
 
+test('a long row of fluid machines is folded so no pipeline outgrows the game limit', () => {
+  const a = make('item:plastic', 250);
+  assert.equal(a.why, undefined);
+  close(total(a, 'out', 'item:plastic'), 250);
+  assert.ok(a.w <= 400, `${a.w} tiles wide`);
+});
+
 test('supplied items are inlets, burners get fuel and the belt choice is kept', () => {
   const a = make('item:gear', 1, { raw: { 'item:plate': true } });
   close(total(a, 'in', 'item:plate'), 2);
@@ -101,7 +108,7 @@ test('a recipe that uses its own product nets the asked rate, and one that gains
   const q = run(), a = B.firstAnswer(generate, q.requests);
   assert.equal(a.why, undefined);
   close(total(a, 'out', 'item:gear') - total(a, 'in', 'item:gear'), 1);
-  assert.match(q.notes.join(), /back to its inlet/);
+  assert.match(q.notes.join(), /send 180\/min of the gear that comes out back to its inlet/);
   d.recipes.gear.out[0][1] = 3;
   assert.match(run().why, /uses as much gear as it makes/);
 });
@@ -109,7 +116,16 @@ test('a recipe that uses its own product nets the asked rate, and one that gains
 test('setups that do not fit one working blueprint are refused with a reason', () => {
   assert.match(ask('item:gear', 1, { beacons: { count: 2, module: 'speed' } }).why, /beacons/);
   assert.match(ask('item:gear', 1, { module: 'quality' }).why, /quality/);
-  assert.match(ask('item:ore', 1).why, /nothing here is crafted/);
+  assert.match(ask('item:ore', 1).why, /not crafted here/);
+  assert.match(ask('item:gear', 1, { targets: [{ key: 'item:gear', rate: 1 }, { key: 'item:ore', rate: 1 }] }).why, /ore is not crafted here/);
+  const d = structuredClone(data);
+  d.bp.where = { 'recipe:gear': ['gleba'], 'machine:furnace': ['nauvis', 'gleba'] };
+  const on = () => B.buildRequests(C, d, { targets: [{ key: 'item:gear', rate: 1 }] }, [2, 1, 28], 60).why;
+  assert.equal(on(), undefined);
+  d.bp.where['machine:furnace'] = ['nauvis'];
+  assert.match(on(), /no planet can make all of this/);
+  const count = a => a.ents.filter(e => e[7] != null).length;
+  for (const rate of [890, 930, 937.5]) { const a = B.firstAnswer(generate, ask('item:plate', rate).requests); assert.ok(a.why ? /more than one blueprint/.test(a.why) : count(a) <= 1500); }
   assert.match(B.firstAnswer(generate, ask('item:gear', 5000).requests).why, /machines, more than one blueprint can hold/);
   assert.match(generate({}).why, /bad request/);
 });

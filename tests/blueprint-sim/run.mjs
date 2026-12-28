@@ -76,6 +76,7 @@ for (const c of cases) {
   const rates = c.targets.map(t => {
     const got = ports.filter(p => p.role === 'out' && t.key.endsWith(':' + p.name)).reduce((a, p) => a + p.got, 0);
     const due = c.ports.filter(p => p.role === 'out' && p.key === t.key).reduce((a, p) => a + p.rate, 0);
+    if (due < t.rate * 0.999) errors.push(`${t.key} has outlets for ${due}/s of ${t.rate}/s`);
     // A craft more or less in the measured window is not a shortfall.
     const crafts = 1.5 * (c.batch[t.key] ?? 1) * 60 / MEASURE;
     if (got < due * SHARE - crafts) errors.push(`${t.key} ${got.toFixed(3)}/s of ${due}/s`);

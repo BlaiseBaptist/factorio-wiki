@@ -5,6 +5,9 @@ use crate::block::rotate;
 use crate::types::*;
 use std::collections::{BTreeSet, HashMap};
 
+/// More room between the machines never helps with this one.
+pub const TOO_LONG: &str = "a pipeline is too long to work";
+
 pub fn check(req: &Request, l: &Layout) -> Result<(), String> {
     let mut grid: HashMap<(i32, i32), usize> = HashMap::new();
     for (i, e) in l.ents.iter().enumerate() {
@@ -194,6 +197,14 @@ fn pipes(req: &Request, l: &Layout) -> Result<(), String> {
             _ => return Err(format!("pipe to ground at {x},{y} has no other end")),
         }
     }
+    let mut span: HashMap<usize, [i32; 4]> = HashMap::new();
+    for (&(x, y, _), &i) in &open {
+        let s = span.entry(root(&mut group, i)).or_insert([x, y, x, y]);
+        *s = [s[0].min(x), s[1].min(y), s[2].max(x), s[3].max(y)];
+    }
+    if span.values().any(|s| (s[2] - s[0]).max(s[3] - s[1]) >= req.pipe_extent) {
+        return Err(TOO_LONG.into());
+    }
     let mut fluids: HashMap<usize, BTreeSet<String>> = HashMap::new();
     let mut parts: HashMap<usize, usize> = HashMap::new();
     for i in 0..nodes.len() {
@@ -253,7 +264,7 @@ mod tests {
     fn request() -> Request {
         let gas = json!({"key": "fluid:gas", "amount": 5, "ports": [{"x": 1, "y": 0, "d": 0}]});
         serde_json::from_value(json!({
-            "version": [2, 1, 28], "label": "gears", "pipe_reach": 10,
+            "version": [2, 1, 28], "label": "gears", "pipe_reach": 10, "pipe_extent": 280,
             "belt": {"belt": "belt", "underground": "under", "splitter": "splitter", "rate": 15, "reach": 5},
             "near": [{"name": "inserter", "rate": 0.75}, {"name": "fast", "rate": 2.1}],
             "far": [{"name": "long", "rate": 1.05}],
@@ -292,6 +303,17 @@ mod tests {
         assert!(broken(&|l| l.ents.retain(|e| e.kind != Kind::Pole)), "no power");
         assert!(broken(&|l| l.wires.clear()), "poles apart");
         assert!(broken(&|l| l.ports[0].x += 2), "port off its belt");
+        assert!(
+            check(
+                &Request {
+                    pipe_extent: 3,
+                    ..req.clone()
+                },
+                &good
+            )
+            .is_err(),
+            "pipeline too long"
+        );
         // Taking away any one belt leaves something without its items, or an outlet dry.
         let at_end = |e: &Ent| good.ports.iter().any(|p| (p.x, p.y) == (e.x, e.y));
         for i in (0..good.ents.len()).filter(|&i| matches!(good.ents[i].kind, Kind::Under(_)) || at_end(&good.ents[i]))

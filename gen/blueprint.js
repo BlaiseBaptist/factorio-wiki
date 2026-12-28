@@ -29,7 +29,7 @@
     const stages = [], ids = new Map(), notes = [];
     const name = k => (data.items[k] || {}).n || k;
     const supplied = k => { const f = opts.raw && opts.raw[k]; return !C.recipesFor(data, k).length || f === true || (f !== false && C.isRawDefault(data, k)); };
-    let why = null;
+    let why = null, places = null;
 
     // One stage per item. Unlike the calculator, every item has a single source: two recipes sharing one line could block each other,
     // so byproducts leave through their own outlets. An item needed to make itself comes from outside.
@@ -64,6 +64,10 @@
             notes.push(`${m.n} burns ${name(shape.fuel.key)}, which the inlets below include.`);
           }
         }
+        for (const at of [bp.where[`recipe:${rid}`], bp.where[`machine:${mid}`]]) if (at) {
+          places = places ? places.filter(p => at.includes(p)) : at;
+          if (!places.length) why ||= `no planet can make all of this together; tick “supplied” for ${name(key)}, or for what else is tied to one planet`;
+        }
         stages.push(st); open.add(key);
         for (const f of inputs) {
           f.from = supplied(f.key) || open.has(f.key) || !eaten.some(x => x.key === f.key) ? null : visit(f.key);
@@ -73,9 +77,11 @@
       }
       return s;
     };
-    const wanted = (opts.targets || []).filter(t => t.rate > 0 && !supplied(t.key));
+    const per = r => +(r * (unit === 60 ? 60 : 1)).toPrecision(4) + (unit === 60 ? '/min' : '/s');
+    const wanted = (opts.targets || []).filter(t => t.rate > 0), bought = wanted.find(t => supplied(t.key));
+    if (!wanted.length) return { why: 'there is nothing to make' };
+    if (bought) return { why: `${name(bought.key)} is not crafted here; untick “supplied” or pick another product` };
     const targets = wanted.map(t => ({ stage: visit(t.key), rate: t.rate }));
-    if (!targets.length) return { why: 'nothing here is crafted; untick “supplied” or pick another product' };
     if (why) return { why };
 
     // How often each recipe runs, consumers first.
@@ -87,7 +93,7 @@
         if (self.amount >= out.amount) return { why: `${data.recipes[recipe].n} uses as much ${name(out.key)} as it makes; pick another recipe or supply it` };
         const back = need[s] * self.amount / (out.amount - self.amount);
         targets.push({ stage: s, rate: back }); need[s] += back;
-        notes.push(`${data.recipes[recipe].n} uses some of what it makes: feed ${name(out.key)} from its outlet back to its inlet.`);
+        notes.push(`${data.recipes[recipe].n} uses some of what it makes: send ${per(back)} of the ${name(out.key)} that comes out back to its inlet, and bring some in to start it.`);
       }
       const crafts = stages[s].crafts = need[s] / out.amount;
       for (const f of inputs) if (f.from != null) need[f.from] += f.amount * crafts;
@@ -96,13 +102,12 @@
     if (stages.some(s => [...s.inputs, ...s.outputs].some(f => bp.spoils.includes(f.key)))) notes.push('Some items here spoil. Keep the products moving, or spoilage will block the belts.');
     if (wanted.length > 1) notes.push('The inlets cover exactly these outputs, so take each product at its own rate.');
 
-    const per = r => +(r * (unit === 60 ? 60 : 1)).toPrecision(4) + (unit === 60 ? '/min' : '/s');
     const products = wanted.map(n => `${name(n.key)} ${per(n.rate)}`);
     const used = {};
     for (const s of stages) for (const f of s.inputs) if (f.from == null) used[f.key] = (used[f.key] || 0) + f.amount * s.crafts;
     if (stages.some(s => s.outputs.slice(1).some(o => stages.some(x => x.inputs.some(f => f.key === o.key))))) notes.push('The blueprint does not feed spare products back in, so it can take in more than the chain below.');
     const common = {
-      version, label: products.join(' + ').slice(0, 190), near: bp.near, far: bp.far, pole: bp.pole, pipe_reach: bp.pipeReach,
+      version, label: products.join(' + ').slice(0, 190), near: bp.near, far: bp.far, pole: bp.pole, pipe_reach: bp.pipeReach, pipe_extent: bp.pipeExtent,
       description: `Makes ${products.join(', ')}.\nNeeds ${Object.entries(used).map(([k, r]) => `${name(k)} ${per(r)}`).join(', ') || 'nothing'}.\nConnect any pole to your grid.`,
       icons: [...new Set(targets.map(t => stages[t.stage].outputs[0].key))].slice(0, 4),
       machines: Object.fromEntries(stages.map(s => [s.machine, { w: bp.machines[s.machine].w, h: bp.machines[s.machine].h, electric: bp.machines[s.machine].electric }])),

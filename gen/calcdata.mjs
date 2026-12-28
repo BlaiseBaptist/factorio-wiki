@@ -40,10 +40,20 @@ function blueprintData(M, machines, recipes, iconUrl) {
     const { ingredients, results } = M.recipes.get(id).proto;
     for (const [side, list] of [['in', ingredients], ['out', results]]) for (const f of Array.isArray(list) ? list : []) if (f.fluidbox_index) ((boxes[id] ??= {})[side] ??= {})[`fluid:${f.name}`] = f.fluidbox_index - 1;
   }
+  // Recipes and machines that only work in some places, and where.
+  const usual = Object.fromEntries(Object.values(M.raw['surface-property'] ?? {}).map(p => [p.name, p.default_value]));
+  const places = [...Object.values(M.raw.planet ?? {}), ...Object.values(M.raw.surface ?? {})].map(p => [p.name, { ...usual, ...p.surface_properties }]);
+  const where = {};
+  for (const [kind, ids, get] of [['machine', machines, proto], ['recipe', recipes, id => M.recipes.get(id).proto]]) for (const id of Object.keys(ids)) {
+    const rules = get(id).surface_conditions;
+    if (rules?.length) where[`${kind}:${id}`] = places.filter(([, has]) => rules.every(c => has[c.property] >= (c.min ?? -Infinity) && has[c.property] <= (c.max ?? Infinity))).map(p => p[0]);
+  }
   return {
-    belts, near: arms(['inserter', 'fast-inserter']), far: arms(['long-handed-inserter']), machines: shape, boxes,
+    where, belts, near: arms(['inserter', 'fast-inserter']), far: arms(['long-handed-inserter']), machines: shape, boxes,
     pole: { name: 'medium-electric-pole', supply: Math.floor(pole.supply_area_distance), wire: pole.maximum_wire_distance },
     pipeReach: pipe.fluid_box.pipe_connections.find(c => c.max_underground_distance)?.max_underground_distance ?? 10,
+    // A pipeline longer than this stops working; some is left for the pipes that connect to it.
+    pipeExtent: (M.raw['utility-constants']?.default?.default_pipeline_extent ?? 320) - 40,
     parts: Object.fromEntries([...belts.flatMap(b => [b.belt, b.underground, b.splitter]), 'inserter', 'fast-inserter', 'long-handed-inserter', 'medium-electric-pole', 'pipe', 'pipe-to-ground']
       .map(id => [id, { n: M.entities.get(id)?.title ?? id, ic: iconUrl('entity', id) }])),
     spoils: [...M.items.values()].filter(i => i.spoilTicks).map(i => `item:${i.id}`),
