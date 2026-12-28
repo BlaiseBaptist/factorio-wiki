@@ -125,6 +125,7 @@ test('setups that do not fit one working blueprint are refused with a reason', (
   d.bp.where['machine:furnace'] = ['nauvis'];
   assert.match(on(), /no planet can make all of this together; tick “supplied” for plate/);
   assert.match(B.buildRequests(C, d, { targets: ['item:gear', 'item:plate'].map(key => ({ key, rate: 1 })) }, [2, 1, 28], 60).why, /remove plate from the outputs/);
+  assert.match(B.buildRequests(C, d, { targets: [{ key: 'item:gear', rate: 1 }, { key: 'item:plate', rate: 0 }] }, [2, 1, 28], 60).why, /tick “supplied” for plate/);
   const count = a => a.ents.filter(e => e[7] != null).length;
   for (const rate of [890, 925, 937.5]) { const a = B.firstAnswer(generate, ask('item:plate', rate).requests); assert.ok(a.why ? /more than one blueprint/.test(a.why) : count(a) <= 1500); }
   assert.match(B.firstAnswer(generate, ask('item:gear', 5000).requests).why, /machines, more than one blueprint can hold/);
