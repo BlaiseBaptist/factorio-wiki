@@ -94,3 +94,13 @@ ul.ctree select.pick{padding:.2rem .4rem;font-size:.88em}
 .fbot b{color:var(--fg)}.fbot .fb{overflow:hidden;text-overflow:ellipsis}.fbot .pw{margin-left:auto}
 @media (max-width:720px){.setup-label{display:none}.tpick{min-width:0;flex:1}}
 @media (max-width:720px){.bigicon{width:96px;height:96px}}
+/* calculator blueprints */
+.bp-row{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1rem;margin:1rem 0}.bp-opt{color:var(--muted);font-size:.9em}
+.bp-btn{background:var(--btn-bg);border:1px solid var(--btn-line);color:var(--accent);border-radius:9px;padding:.5rem 1rem;font:inherit;cursor:pointer}.bp-btn:hover{background:var(--btn-hover)}
+.bp{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:.7rem .9rem}.bp-how{margin:.4rem 0;font-size:.92em}
+.bp-ports{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:.2rem 1.6rem}.bp-ports h3{margin:.5rem 0 .2rem}.bp-ports .sline b{margin-left:auto;white-space:nowrap}
+.port{display:inline-block;font-size:.75em;font-weight:700;border-radius:4px;padding:.05rem .35rem;color:#111}.port.in{background:#7fd6ff}.port.out{background:#84f491}.port.ex{background:#ffb86b}
+.bp-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;margin:.7rem 0}.bp-actions button,.bp-actions a{background:var(--btn-bg);border:1px solid var(--btn-line);color:var(--accent);border-radius:6px;padding:.3rem .8rem;font:inherit;cursor:pointer}.bp-actions button:hover,.bp-actions a:hover{background:var(--btn-hover);text-decoration:none}
+.bp-view{overflow:auto;max-height:80vh;border:1px solid var(--line);border-radius:8px;background:#14110d}.bp-view svg{display:block;margin:auto;max-width:100%;height:auto;min-width:min(100%,640px)}
+.bp-parts{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:0 1.6rem}
+.bp textarea{width:100%;background:var(--inset);color:var(--fg);border:1px solid var(--line);border-radius:6px;font-family:var(--mono);font-size:.8em;padding:.4rem;resize:vertical}

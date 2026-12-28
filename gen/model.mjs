@@ -20,10 +20,15 @@ export function fmtSI(v, unit = 'W') {
 }
 export const fmtNum = (n, d = 3) => n == null ? '' : String(+Number(n).toPrecision(d));
 
+/** Chance of a result (2.1: `independent_probability`, or a share of one roll in `shared_probability`; 2.0: `probability`). */
+export function chance(r) {
+  const s = r.shared_probability;
+  return (r.probability ?? 1) * (r.independent_probability ?? 1) * (s ? (s.max ?? 1) - (s.min ?? 0) : 1);
+}
 /** Expected output amount of one result entry (probabilities and min/max ranges averaged). */
 export function expectedAmount(r) {
   const base = r.amount != null ? r.amount : ((r.amount_min ?? 0) + (r.amount_max ?? 0)) / 2;
-  return base * (r.probability ?? 1) + (r.extra_count_fraction ?? 0);
+  return (base + (r.extra_count_fraction ?? 0)) * chance(r);
 }
 /** Normalise a recipe's categories (2.1: `categories`; 2.0: `category` + `additional_categories`). */
 export function recipeCategories(r) {
@@ -138,7 +143,7 @@ export function buildModel(raw, L) {
   const thing = (type, n) => type === 'fluid' ? M.fluids.get(n) : M.items.get(n);
   function normResult(r) {
     const t = r.type ?? 'item';
-    return { type: t, name: r.name, amount: r.amount ?? null, min: r.amount_min ?? null, max: r.amount_max ?? null, prob: r.probability ?? 1, expected: expectedAmount(r), ignoredProd: r.ignored_by_productivity ?? 0, temperature: r.temperature ?? null, extra: r.extra_count_fraction ?? 0 };
+    return { type: t, name: r.name, amount: r.amount ?? null, min: r.amount_min ?? null, max: r.amount_max ?? null, prob: chance(r), expected: expectedAmount(r), ignoredProd: r.ignored_by_productivity ?? 0, temperature: r.temperature ?? null, extra: r.extra_count_fraction ?? 0 };
   }
   const normIng = r => ({ type: r.type ?? 'item', name: r.name, amount: r.amount, temperature: r.temperature ?? null, minT: r.minimum_temperature ?? null, maxT: r.maximum_temperature ?? null, ignoredStats: r.ignored_by_stats ?? 0 });
 

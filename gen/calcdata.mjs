@@ -8,6 +8,58 @@ const DEFAULT_MACHINE = {
   'captive-spawner-process': 'captive-biter-spawner',
 };
 
+// Fuel a blueprint feeds to machines that burn something.
+const FUEL = { chemical: 'coal', nutrients: 'nutrients', food: 'bioflux' };
+const BELTS = ['', 'fast-', 'express-', 'turbo-'];
+// Inserters rarely hit their rated speed picking from belts, so blueprints plan on a little less.
+const ARM_MARGIN = 0.9;
+
+/** What the blueprint generator (packages/blueprint) needs: belts, inserters, poles and where machines connect to pipes. */
+function blueprintData(M, machines, recipes, iconUrl) {
+  const proto = id => M.entities.get(id)?.proto;
+  const belts = BELTS.filter(p => proto(`${p}transport-belt`) && proto(`${p}underground-belt`) && proto(`${p}splitter`)).map(p => ({
+    n: M.entities.get(`${p}transport-belt`).title, belt: `${p}transport-belt`, underground: `${p}underground-belt`, splitter: `${p}splitter`,
+    rate: proto(`${p}transport-belt`).speed * 480, reach: proto(`${p}underground-belt`).max_distance,
+  }));
+  const arms = ids => ids.filter(proto).map(id => ({ name: id, rate: +(proto(id).rotation_speed * 60 * ARM_MARGIN).toFixed(4) }));
+  const pole = proto('medium-electric-pole'), pipe = proto('pipe-to-ground');
+  if (!belts.length || !pole || !pipe) return null;
+  const shape = {};
+  for (const id of Object.keys(machines)) {
+    const p = proto(id), [[x0, y0], [x1, y1]] = p.collision_box;
+    const w = Math.ceil(x1 - x0), h = Math.ceil(y1 - y0);
+    const ports = (type) => (p.fluid_boxes ?? []).filter(b => b.production_type === type)
+      .map(b => b.pipe_connections.map(c => ({ x: Math.floor(c.position[0] + w / 2), y: Math.floor(c.position[1] + h / 2), d: c.direction / 4 }))[0]);
+    const fuel = p.energy_source?.type === 'burner' && FUEL[p.energy_source.fuel_categories?.[0]];
+    shape[id] = { w, h, type: p.type, electric: p.energy_source?.type === 'electric', in: ports('input'), out: ports('output') };
+    if (fuel && M.items.get(fuel)?.fuel) shape[id].fuel = { key: `item:${fuel}`, value: M.items.get(fuel).fuel.value };
+  }
+  // Recipes that name a machine's fluid box instead of taking the next one.
+  const boxes = {};
+  for (const id of Object.keys(recipes)) {
+    const { ingredients, results } = M.recipes.get(id).proto;
+    for (const [side, list] of [['in', ingredients], ['out', results]]) for (const f of Array.isArray(list) ? list : []) if (f.fluidbox_index) ((boxes[id] ??= {})[side] ??= {})[`fluid:${f.name}`] = f.fluidbox_index - 1;
+  }
+  // Recipes and machines that only work in some places, and where.
+  const usual = Object.fromEntries(Object.values(M.raw['surface-property'] ?? {}).map(p => [p.name, p.default_value]));
+  const places = [...Object.values(M.raw.planet ?? {}), ...Object.values(M.raw.surface ?? {})].map(p => [p.name, { ...usual, ...p.surface_properties }]);
+  const where = {};
+  for (const [kind, ids, get] of [['machine', machines, proto], ['recipe', recipes, id => M.recipes.get(id).proto]]) for (const id of Object.keys(ids)) {
+    const rules = get(id).surface_conditions;
+    if (rules?.length) where[`${kind}:${id}`] = places.filter(([, has]) => rules.every(c => has[c.property] >= (c.min ?? -Infinity) && has[c.property] <= (c.max ?? Infinity))).map(p => p[0]);
+  }
+  return {
+    where, belts, near: arms(['inserter', 'fast-inserter']), far: arms(['long-handed-inserter']), machines: shape, boxes,
+    pole: { name: 'medium-electric-pole', supply: Math.floor(pole.supply_area_distance), wire: pole.maximum_wire_distance },
+    pipeReach: pipe.fluid_box.pipe_connections.find(c => c.max_underground_distance)?.max_underground_distance ?? 10,
+    // A pipeline longer than this stops working; some is left for the pipes that connect to it.
+    pipeExtent: (M.raw['utility-constants']?.default?.default_pipeline_extent ?? 320) - 40,
+    parts: Object.fromEntries([...belts.flatMap(b => [b.belt, b.underground, b.splitter]), 'inserter', 'fast-inserter', 'long-handed-inserter', 'medium-electric-pole', 'pipe', 'pipe-to-ground']
+      .map(id => [id, { n: M.entities.get(id)?.title ?? id, ic: iconUrl('entity', id) }])),
+    spoils: [...M.items.values()].filter(i => i.spoilTicks).map(i => `item:${i.id}`),
+  };
+}
+
 export function buildCalcData(M, iconUrl = () => null) {
   const key = (t, n) => `${t === 'fluid' ? 'fluid' : 'item'}:${n}`;
   const items = {};
@@ -57,7 +109,7 @@ export function buildCalcData(M, iconUrl = () => null) {
   const defaultsMachine = {};
   for (const [c, id] of Object.entries(DEFAULT_MACHINE)) if (machines[id]?.cats.includes(c)) defaultsMachine[c] = id;
   return {
-    items, recipes, machines, drills, mining, modules, beacon, rawDefault: [...rawDefault], categories: [...cats].sort(),
+    items, recipes, machines, drills, bp: blueprintData(M, machines, recipes, iconUrl), mining, modules, beacon, rawDefault: [...rawDefault], categories: [...cats].sort(),
     quality: M.qualities.map(q => ({ id: q.id, n: q.title, level: q.level, ic: iconUrl('quality', q.id) })),
     defaults: { machine: defaultsMachine, drill: { 'basic-solid': drills['electric-mining-drill'] ? 'electric-mining-drill' : null } },
   };

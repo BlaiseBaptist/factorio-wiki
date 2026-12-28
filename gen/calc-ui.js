@@ -20,7 +20,7 @@
   const resChip = k => `<a class="chip" href="${link(k)}">${icon(k)}<span>${esc(iname(k))}</span></a>`;
 
   // ---- state; target rates are per second internally, the URL and inputs use the chosen unit ----
-  const S = { targets: [], mul: 60, module: '', bn: 0, bm: '', q: 0, machines: {}, recipes: {}, raw: {}, recipeMachine: {}, view: 'list' };
+  const S = { targets: [], mul: 60, module: '', bn: 0, bm: '', q: 0, machines: {}, recipes: {}, raw: {}, recipeMachine: {}, view: 'list', belt: null };
   const normKey = k => (k.includes(':') ? k : 'item:' + k);
   {
     const h = new URLSearchParams(location.hash.slice(1));
@@ -34,6 +34,8 @@
     if (+h.get('bn') > 0) S.bn = +h.get('bn');
     if (+h.get('q') > 0) S.q = +h.get('q');
     if (h.get('view') === 'tree') S.view = 'tree';
+    const belt = data.bp ? data.bp.belts.findIndex(b => b.belt === h.get('belt')) : -1;
+    if (belt >= 0) S.belt = belt;
   }
   const urlNum = v => String(+(+v).toFixed(4));
   const saveHash = () => {
@@ -43,6 +45,7 @@
     if (S.targets.length === 1 && S.recipes[S.targets[0].key]) p.set('recipe', S.recipes[S.targets[0].key]);
     if (S.module) p.set('mod', S.module); if (S.bn) p.set('bn', S.bn); if (S.bm) p.set('bm', S.bm); if (S.q) p.set('q', S.q);
     if (S.view === 'tree') p.set('view', 'tree');
+    if (S.belt != null) p.set('belt', data.bp.belts[S.belt].belt);
     history.replaceState(null, '', '#' + p);
   };
   const unitLbl = k => S.mul === 60 ? '/min' : isFluid(k) ? 'units/s' : '/s';
@@ -113,10 +116,11 @@ ${S.targets.length > 1 ? `<button type="button" class="t-del" data-ti="${i}" ari
   }
 
   // ---- solving ----
-  const solve = () => C.solve(data, {
+  const solveOpts = () => ({
     targets: S.targets.map(t => ({ key: t.key, rate: t.rate })), recipes: S.recipes, raw: S.raw, machines: S.machines, recipeMachine: S.recipeMachine,
     module: S.module || null, quality: S.q, beacons: S.bn && S.bm ? { count: S.bn, module: S.bm } : null,
   });
+  const solve = () => C.solve(data, solveOpts());
   const ceilN = n => Math.ceil(n - 1e-9);
   const isWhole = n => Math.abs(n - Math.round(n)) < 1e-6;
   const nodePower = n => n.machine && data.machines[n.machine].w && !data.machines[n.machine].burner ? n.machines * data.machines[n.machine].w * n.cons : 0;
@@ -186,6 +190,7 @@ ${S.targets.length > 1 ? `<button type="button" class="t-del" data-ti="${i}" ari
   }
 
   function renderOut() {
+    stopBlueprint();
     const res = solve();
     const lines = res.recipes.filter(x => x.machine).sort((a, b) => res.machineTotals[b.machine] - res.machineTotals[a.machine] || a.machine.localeCompare(b.machine) || b.count - a.count);
     const multi = {}; for (const x of lines) multi[x.machine] = (multi[x.machine] || 0) + 1;
@@ -197,11 +202,141 @@ ${S.targets.length > 1 ? `<button type="button" class="t-del" data-ti="${i}" ari
 <div class="sumcard"><h3>Power</h3><div class="big">⚡ ${mw(res.power)}<small> electric</small></div>
 ${res.raw.length ? `<h3>Raw inputs</h3>${res.raw.map(x => `<div class="sline">${resChip(x.key)}<b>${rateTxt(x.key, x.rate)}</b></div>`).join('')}` : ''}
 ${res.byproducts.length ? `<h3>Byproducts</h3>${res.byproducts.map(b => `<div class="sline">${resChip(b.key)}<b>${rateTxt(b.key, b.rate)}</b></div>`).join('')}` : ''}</div></div>
+${data.bp ? `<div class="bp-row"><button type="button" id="c-bp-btn" class="bp-btn">📐 Make a blueprint</button><label class="bp-opt">Belts <select id="c-belt"><option value="">Automatic</option>${data.bp.belts.map((b, i) => `<option value="${i}"${S.belt === i ? ' selected' : ''}>${esc(b.n)}</option>`).join('')}</select></label></div><div id="c-bp" aria-live="polite"></div>` : ''}
 <div class="chain-head"><h2>Production chain</h2><div class="seg" id="c-view-seg"><button type="button" data-view="list" class="${S.view === 'tree' ? '' : 'on'}">☰ List</button><button type="button" data-view="tree" class="${S.view === 'tree' ? 'on' : ''}">⑂ Tree</button></div></div>
 ${S.view === 'tree' ? flowHtml(res.roots) : `<ul class="ctree">${S.targets.map((t, i) => t.rate > 0 ? nodeHtml(rootOf(res.roots, i), 0, i) : '').join('')}</ul>`}
 <p class="muted small">The chain uses its own byproducts first; only what is left over is listed as a byproduct. Fractional numbers in brackets show the exact need; build the rounded-up count.</p>`;
     return res;
   }
+
+  // ---- blueprint: laid out in a worker (packages/blueprint), drawn as one SVG ----
+  let bpWorker = null, bpUrl = null;
+  function stopBlueprint() {
+    if (bpWorker) bpWorker.terminate();
+    bpWorker = null;
+    if (bpUrl) URL.revokeObjectURL(bpUrl);
+    bpUrl = null;
+  }
+  const ROLE = { in: ['in', 'IN'], out: ['out', 'OUT'], by: ['ex', 'SPARE'] };
+  const SIDES = ['north', 'east', 'south', 'west'];
+  function makeBlueprint() {
+    stopBlueprint();
+    const box = $('c-bp'), src = root.dataset.blueprintWorker;
+    const asked = window.FBlueprint.buildRequests(C, data, { ...solveOpts(), belt: S.belt }, data.version, S.mul);
+    const refuse = why => { box.innerHTML = `<p class="bp-how"><b>No blueprint for this setup:</b> ${esc(why)}.</p>`; };
+    if (asked.why) { refuse(asked.why); return; }
+    box.innerHTML = '<p class="bp-how muted">Laying out the factory…</p>';
+    const worker = bpWorker = new Worker(src);
+    const done = a => {
+      if (worker !== bpWorker) return; // the setup changed meanwhile
+      worker.terminate(); bpWorker = null;
+      if (a.why) refuse(a.why); else showBlueprint(box, a, asked);
+    };
+    worker.onmessage = ev => done(ev.data);
+    worker.onerror = ev => done({ why: ev.message || 'the blueprint generator failed to start' });
+    worker.postMessage({ requests: asked.requests });
+  }
+
+  /** Ports with a number each when several carry the same thing. */
+  function portLabels(ports) {
+    const total = {}, seen = {};
+    for (const p of ports) total[p.role + p.key] = (total[p.role + p.key] || 0) + 1;
+    return ports.map(p => {
+      const k = p.role + p.key, n = seen[k] = (seen[k] || 0) + 1;
+      return { ...p, cls: ROLE[p.role][0], label: `${ROLE[p.role][1]} ${iname(p.key)}${total[k] > 1 ? ` ${n}` : ''}` };
+    });
+  }
+
+  const T = 32; // drawing units per tile
+  function blueprintSvg(a, ports, src) {
+    const beltTile = (x, y, d, fill, mark) => `<g transform="translate(${x * T + T / 2} ${y * T + T / 2}) rotate(${d * 90})"><rect x="-15" y="-16" width="30" height="32" fill="${fill}"/>${mark}</g>`;
+    const chevron = '<path d="M-8 5L0 -5L8 5" fill="none" stroke="#e8c65a" stroke-width="4"/>';
+    const ents = a.ents.map(([name, x, y, w, h, d, enter, stage]) => {
+      const m = data.machines[name], part = data.bp.parts[name];
+      const title = m ? `${m.n}: ${data.recipes[asked(a, stage)].n}` : part ? part.n : name;
+      let art;
+      if (m) {
+        const r = data.recipes[asked(a, stage)], k = r.main || r.out[0][0], s = Math.min(w, h) * T, i = s * 0.5;
+        const pic = src(m.ic), item = src((data.items[k] || {}).ic), cx = (x + w / 2) * T, cy = (y + h / 2) * T;
+        art = `<rect x="${x * T + 2}" y="${y * T + 2}" width="${w * T - 4}" height="${h * T - 4}" rx="6" fill="#39332b" stroke="#6b5d49" stroke-width="2"/>`
+          + (pic ? `<image href="${pic}" x="${cx - s / 2 + 4}" y="${cy - s / 2 + 4}" width="${s - 8}" height="${s - 8}" opacity=".45"/>` : '')
+          + (item ? `<image href="${item}" x="${cx - i / 2}" y="${cy - i / 2}" width="${i}" height="${i}"/>` : `<text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" font-size="13" fill="#efe6d8">${esc(iname(k).slice(0, 8))}</text>`);
+      } else if (/splitter$/.test(name)) {
+        art = [...Array(w * h).keys()].map(n => beltTile(x + (w > 1 ? n : 0), y + (h > 1 ? n : 0), d, '#6d5a2c', chevron)).join('') + `<rect x="${x * T + 3}" y="${y * T + 3}" width="${w * T - 6}" height="${h * T - 6}" rx="4" fill="none" stroke="#f0d98a" stroke-width="3"/>`;
+      } else if (/underground-belt$/.test(name)) {
+        art = beltTile(x, y, d, '#4a4030', `${chevron}<rect x="-15" y="${enter ? -16 : 6}" width="30" height="10" fill="#d8b04a"/>`);
+      } else if (/belt$/.test(name)) art = beltTile(x, y, d, '#4a4030', chevron);
+      else if (/inserter$/.test(name)) {
+        const long = /^long/.test(name), color = long ? '#d9534f' : /^fast/.test(name) ? '#5aa7e0' : '#e0a63a';
+        art = `<g transform="translate(${x * T + T / 2} ${y * T + T / 2}) rotate(${d * 90})" stroke="${color}" fill="${color}"><path d="M0 ${long ? -14 : -10}V8" stroke-width="5"/><path d="M-7 5L0 15L7 5z"/></g>`;
+      } else if (name === 'pipe') art = `<rect x="${x * T + 6}" y="${y * T + 6}" width="20" height="20" rx="5" fill="#7f9bb0"/>` + [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([dx, dy], side) => a.open.has(`${x + dx},${y + dy},${(side + 2) % 4}`) ? `<rect x="${x * T + (dx ? (dx > 0 ? 20 : 0) : 10)}" y="${y * T + (dy ? (dy > 0 ? 20 : 0) : 10)}" width="12" height="12" fill="#7f9bb0"/>` : '').join('');
+      else if (name === 'pipe-to-ground') art = `<g transform="translate(${x * T + T / 2} ${y * T + T / 2}) rotate(${d * 90})"><rect x="-6" y="-16" width="12" height="18" fill="#7f9bb0"/><rect x="-11" y="0" width="22" height="9" rx="2" fill="#4f6675"/></g>`;
+      else art = `<circle cx="${x * T + T / 2}" cy="${y * T + T / 2}" r="9" fill="#8a6a45" stroke="#ffe66d" stroke-width="3"/>`;
+      return `<g><title>${esc(title)}</title>${art}</g>`;
+    }).join('');
+    const mid = i => [(a.ents[i][1] + 0.5) * T, (a.ents[i][2] + 0.5) * T];
+    const wires = a.wires.map(([i, j]) => { const [x1, y1] = mid(i), [x2, y2] = mid(j); return `<path d="M${x1} ${y1}Q${(x1 + x2) / 2} ${(y1 + y2) / 2 + 8} ${x2} ${y2}"/>`; }).join('');
+    // Labels sit just outside the edge their port opens to, stepping outward where they would overlap.
+    const W = a.w * T, H = a.h * T, fill = { in: '#7fd6ff', out: '#84f491', ex: '#ffb86b' }, placed = [];
+    let [x0, y0, x1, y1] = [0, 0, W, H];
+    const labels = ports.map(p => {
+      const w = p.label.length * 9.4 + 14, h = 24, px = p.x * T + T / 2, py = p.y * T + T / 2;
+      const [dx, dy] = [[0, -1], [1, 0], [0, 1], [-1, 0]][p.side];
+      let x = dx ? (dx > 0 ? W + 10 : -10 - w) : px - w / 2, y = dy ? (dy > 0 ? H + 10 : -10 - h) : py - h / 2;
+      while (placed.some(b => x < b[0] + b[2] + 4 && b[0] < x + w + 4 && y < b[1] + h + 2 && b[1] < y + h + 2)) { if (dy) y += dy * (h + 4); else x += dx * 12; }
+      placed.push([x, y, w]);
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + w); y1 = Math.max(y1, y + h);
+      const lx = dx ? (dx > 0 ? x : x + w) : px, ly = dy ? (dy > 0 ? y : y + h) : py;
+      return `<g><path d="M${px} ${py}L${lx} ${ly}" stroke="${fill[p.cls]}" stroke-width="3" opacity=".7"/><rect x="${p.x * T + 1}" y="${p.y * T + 1}" width="${T - 2}" height="${T - 2}" fill="none" stroke="${fill[p.cls]}" stroke-width="4"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="5" fill="${fill[p.cls]}"/><text x="${x + w / 2}" y="${y + h / 2}" text-anchor="middle" dominant-baseline="central">${esc(p.label)}</text></g>`;
+    }).join('');
+    x0 -= 12; y0 -= 12; x1 += 12; y1 += 12;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${y0} ${x1 - x0} ${y1 - y0}" width="${x1 - x0}" height="${y1 - y0}"><title>${esc(a.title)}</title><defs><pattern id="bpgrid" width="${T}" height="${T}" patternUnits="userSpaceOnUse"><path d="M${T} 0H0V${T}" fill="none" stroke="#2a251f"/></pattern></defs><rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" fill="#14110d"/><rect width="${W}" height="${H}" fill="url(#bpgrid)" stroke="#463b2f"/>${ents}<g fill="none" stroke="#d98a4b" stroke-width="2" opacity=".7">${wires}</g><g font-family="system-ui,sans-serif" font-size="15" font-weight="700" fill="#111">${labels}</g></svg>`;
+  }
+  const asked = (a, stage) => a.stages[stage].recipe;
+
+  const embedded = new Map();
+  /** An icon as a data URL, so the image also works as a file of its own. */
+  const embed = url => {
+    if (!embedded.has(url)) embedded.set(url, fetch(url).then(r => (r.ok ? r.blob() : null)).then(b => b && new Promise(ok => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = () => ok(null); f.readAsDataURL(b); })).catch(() => null));
+    return embedded.get(url);
+  };
+
+  async function showBlueprint(box, a, req) {
+    const ports = portLabels(a.ports), q = req.requests[0];
+    a.stages = q.stages; a.title = q.label; a.open = new Set();
+    for (const [name, x, y, , , d] of a.ents) { if (name === 'pipe') for (let s = 0; s < 4; s++) a.open.add(`${x},${y},${s}`); else if (name === 'pipe-to-ground') a.open.add(`${x},${y},${d}`); }
+    for (const p of ports) if (isFluid(p.key)) a.open.add(`${p.x + [0, 1, 0, -1][p.side]},${p.y + [-1, 0, 1, 0][p.side]},${(p.side + 2) % 4}`);
+    const chip = p => `<span class="port ${p.cls}">${esc(p.label)}</span>`;
+    const list = (role, head) => { const l = ports.filter(p => p.role === role); return l.length ? `<div><h3>${head}</h3>${l.map(p => `<div class="sline">${chip(p)}<span class="muted small">${SIDES[p.side]} edge</span><b>${rateTxt(p.key, p.rate)}</b></div>`).join('')}</div>` : ''; };
+    const counts = {};
+    for (const [name] of a.ents) counts[name] = (counts[name] || 0) + 1;
+    const partIcon = id => { const p = data.machines[id] || data.bp.parts[id]; return p && p.ic ? `<img class="ic" src="${p.ic}" alt="">` : ''; };
+    const partName = id => (data.machines[id] || data.bp.parts[id] || {}).n || id;
+    box.innerHTML = `<div class="bp"><div class="bp-head"><b>${esc(a.title)}</b> <span class="muted">${a.w}×${a.h} tiles · ${a.ents.length} entities</span></div>
+<p class="bp-how">Place it once and connect any pole to your grid. Feed the ${chip({ cls: 'in', label: 'IN' })} belts and pipes at the rates below and collect from ${chip({ cls: 'out', label: 'OUT' })}.${ports.some(p => p.role === 'by') ? ` Keep ${chip({ cls: 'ex', label: 'SPARE' })} outlets flowing: if one backs up, the machines behind it stop.` : ''} Long chains take a while to fill their belts and pipes before they reach full speed.${req.notes.length ? ' ' + req.notes.map(esc).join(' ') : ''}</p>
+<div class="bp-ports">${list('in', 'Inlets')}${list('out', 'Outlets')}${list('by', 'Spare products')}</div>
+<div class="bp-actions"><button type="button" id="c-bp-copy">Copy blueprint string</button><a id="c-bp-open" target="_blank" rel="noopener">Open image</a><span class="muted small">In the game: Import string, in the shortcut bar.</span></div>
+<div class="bp-view" tabindex="0" role="img" aria-label="Layout of the blueprint"></div>
+<details><summary>What it takes to build</summary><div class="bp-parts">${Object.entries(counts).sort((x, y) => y[1] - x[1]).map(([id, n]) => `<div class="sline"><a href="${mLink(id)}">${partIcon(id)}${esc(partName(id))}</a><b>${n}</b></div>`).join('')}</div></details>
+<details><summary>Blueprint string</summary><textarea readonly rows="4" aria-label="Blueprint string"></textarea></details></div>`;
+    const area = box.querySelector('textarea');
+    area.value = a.blueprint;
+    area.addEventListener('focus', () => area.select());
+    $('c-bp-copy').addEventListener('click', async ev => {
+      const b = ev.currentTarget;
+      try { await navigator.clipboard.writeText(a.blueprint); b.textContent = 'Copied ✓'; }
+      catch { area.closest('details').open = true; area.focus(); b.textContent = 'Press Ctrl+C to copy'; }
+      setTimeout(() => { b.textContent = 'Copy blueprint string'; }, 2500);
+    });
+    const view = box.querySelector('.bp-view');
+    view.innerHTML = blueprintSvg(a, ports, u => u);
+    const icons = [...new Set(view.innerHTML.match(/href="[^"]+"/g) || [])].map(h => h.slice(6, -1));
+    const urls = new Map(await Promise.all(icons.map(async u => [u, await embed(u)])));
+    if (!view.isConnected) return; // a newer blueprint replaced this one
+    bpUrl = URL.createObjectURL(new Blob([blueprintSvg(a, ports, u => urls.get(u))], { type: 'image/svg+xml' }));
+    $('c-bp-open').href = bpUrl;
+  }
+
   function render() { saveHash(); renderSetup(); renderOut(); }
 
   // One target: machine count is linear in the rate, so one rescale is exact. Byproducts of other targets bend it, so bisect.
@@ -234,6 +369,7 @@ ${S.view === 'tree' ? flowHtml(res.roots) : `<ul class="ctree">${S.targets.map((
     if (b.id === 'c-add') { S.targets.push({ key: S.targets.at(-1).key, rate: 1 }); render(); openPicker(S.targets.length - 1, root.querySelectorAll('.tpick')[S.targets.length - 1]); return; }
     if (b.dataset.mul) { S.mul = +b.dataset.mul; render(); return; }
     if (b.dataset.q != null) { S.q = +b.dataset.q; render(); return; }
+    if (b.id === 'c-bp-btn') { makeBlueprint(); return; }
     if (b.dataset.view) { S.view = b.dataset.view; render(); return; }
     if (b.dataset.bti != null) { setBlocks(+b.dataset.bti, +b.dataset.bn); render(); }
   });
@@ -249,6 +385,7 @@ ${S.view === 'tree' ? flowHtml(res.roots) : `<ul class="ctree">${S.targets.map((
   });
   root.addEventListener('change', ev => {
     const t = ev.target;
+    if (t.id === 'c-belt') { S.belt = t.value === '' ? null : +t.value; saveHash(); if ($('c-bp').innerHTML) makeBlueprint(); return; }
     if (t.id === 'c-mod') S.module = t.value;
     else if (t.id === 'c-bm') S.bm = t.value;
     else if (t.dataset.cat) S.machines[t.dataset.cat] = t.value;
