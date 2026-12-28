@@ -94,52 +94,143 @@
   }
 
   /**
-   * Build the production tree.
+   * Minimise cost.x subject to A.x = d, x >= 0 (primal simplex, Bland's rule so it cannot cycle).
+   * cols: [{ a: {row: coefficient}, cost: [tier0, tier1, ...] }], earlier cost tiers strictly dominate later ones.
+   * basis: one starting column per row, together an identity matrix. d >= 0.
+   */
+  function simplex(cols, d, basis) {
+    const EPS = 1e-9, n = cols.length, tiers = cols[0].cost.length;
+    const T = d.map((v, i) => { const row = new Float64Array(n + 1); cols.forEach((c, j) => { row[j] = c.a[i] || 0; }); row[n] = v; return row; });
+    const Z = Array.from({ length: tiers }, (_, t) => {
+      const z = Float64Array.from([...cols.map(c => c.cost[t]), 0]);
+      basis.forEach((b, i) => { const f = cols[b].cost[t]; if (f) for (let j = 0; j <= n; j++) z[j] -= f * T[i][j]; });
+      return z;
+    });
+    const improves = j => { for (const z of Z) { if (z[j] < -EPS) return true; if (z[j] > EPS) return false; } return false; };
+    for (let it = 0; it < 20000; it++) {
+      let e = 0; while (e < n && !improves(e)) e++;
+      if (e === n) break;
+      let l = -1, best = Infinity;
+      for (let i = 0; i < T.length; i++) if (T[i][e] > EPS) {
+        const q = T[i][n] / T[i][e];
+        if (l < 0 || q < best - 1e-12 || (q <= best + 1e-12 && basis[i] < basis[l])) { best = Math.min(best, q); l = i; }
+      }
+      if (l < 0) break;
+      const pr = T[l], pv = pr[e];
+      for (let j = 0; j <= n; j++) pr[j] /= pv;
+      for (const row of [...T, ...Z]) if (row !== pr && row[e]) { const f = row[e]; for (let j = 0; j <= n; j++) row[j] -= f * pr[j]; row[e] = 0; }
+      basis[l] = e;
+    }
+    const x = new Array(n).fill(0);
+    basis.forEach((b, i) => { x[b] = Math.max(0, T[i][n]); });
+    return x;
+  }
+
+  /**
+   * Balance every item over the chosen recipes, so byproducts are used before anything more is made and loops feed themselves.
+   * uses: { recipeId: { net: {key: net output per craft}, owns: [keys this recipe was chosen for] } }
+   * inLoop(key): the item is needed to make itself, so it is where a shortage may show up.
+   * Returns { crafts: {recipeId: rate}, supply: {key: rate from outside}, surplus: {key: rate} }.
+   */
+  function balance(uses, targets, isRaw, inLoop) {
+    const scale = Math.max(0, ...Object.values(targets));
+    const keys = [...new Set([...Object.keys(targets), ...Object.values(uses).flatMap(u => Object.keys(u.net))])];
+    if (!scale) return { crafts: {}, supply: {}, surplus: {} };
+    const row = Object.fromEntries(keys.map((k, i) => [k, i]));
+    const owned = new Set(Object.values(uses).flatMap(u => u.owns));
+    const attempt = off => {
+      const ids = Object.keys(uses).filter(id => !off.has(id));
+      const size = ids.map(id => Math.max(1e-12, ...Object.values(uses[id].net).map(Math.abs)));
+      const cols = ids.map((id, i) => ({ a: Object.fromEntries(Object.entries(uses[id].net).map(([k, v]) => [row[k], v / size[i]])), cost: [0, 0, 0, 0] }));
+      // Cost tiers: outside supply of things the chain can make, then of loops that cannot feed themselves, then overproduction of things it makes on purpose, then raw input.
+      for (const k of keys) cols.push({ a: { [row[k]]: 1 }, cost: isRaw(k) ? [0, 0, 0, k === 'fluid:water' ? 1e-3 : 1] : inLoop(k) ? [0, 1, 0, 0] : [1, 0, 0, 0] });
+      for (const k of keys) cols.push({ a: { [row[k]]: -1 }, cost: [0, 0, owned.has(k) ? 1 : 0, 0] });
+      const x = simplex(cols, keys.map(k => (targets[k] || 0) / scale), keys.map((_, i) => ids.length + i));
+      const pick = (names, from, f = () => 1) => Object.fromEntries(names.map((k, i) => [k, x[from + i] > 1e-9 ? x[from + i] * scale / f(i) : 0]));
+      return { crafts: pick(ids, 0, i => size[i]), supply: pick(keys, ids.length), surplus: pick(keys, ids.length + keys.length) };
+    };
+    const missing = r => sum(keys.filter(k => !isRaw(k)), k => r.supply[k]);
+    // A recipe never runs just to turn one surplus into another: switch it off when everything it was chosen for is in surplus.
+    const off = new Set();
+    let res = attempt(off);
+    for (const id of Object.keys(uses)) {
+      if (!(res.crafts[id] > 0) || !uses[id].owns.every(k => res.surplus[k] > 0)) continue;
+      const without = attempt(new Set([...off, id]));
+      if (missing(without) <= missing(res) + 1e-9 * scale) { off.add(id); res = without; }
+    }
+    return res;
+  }
+
+  /**
+   * Solve the chain: totals come from balance(); the tree splits them over the places each item is used.
    * opts: { targets:[{key, rate}], recipes:{key:recipeId}, raw:{key:bool}, machines:{category:machineId},
    *         recipeMachine:{recipeId:machineId}, module, moduleCount, beacons:{count,module,slots}, quality, drill }
    */
   function solve(data, opts) {
-    const rec = {}, raw = {}, by = {};
-    const roots = [];
-    function build(key, rate, path) {
-      const info = data.items[key] || {};
-      const node = { key, name: info.n || key, rate, children: [] };
-      const forcedRaw = opts.raw && opts.raw[key];
-      const rids = recipesFor(data, key);
-      const wantRaw = forcedRaw === true || (forcedRaw !== false && isRawDefault(data, key));
-      if (!rids.length || wantRaw || path.has(key)) {
-        node.raw = true;
-        if (path.has(key) && !wantRaw) node.loop = true;
-        raw[key] = (raw[key] || 0) + rate;
-        return node;
-      }
+    const targets = (opts.targets || []).filter(t => t.rate > 0);
+    const isRaw = key => {
+      const forced = opts.raw && opts.raw[key];
+      return !recipesFor(data, key).length || forced === true || (forced !== false && isRawDefault(data, key));
+    };
+    const chosen = {}, uses = {};
+    const visit = key => {
+      if (chosen[key] || isRaw(key)) return;
       let rid = opts.recipes && opts.recipes[key];
-      if (!rid || !rids.includes(rid)) rid = defaultRecipe(data, key);
-      const r = data.recipes[rid];
-      const mid = machineFor(data, rid, opts);
-      node.recipe = rid; node.alternatives = rids; node.machine = mid;
-      const m = mid ? data.machines[mid] : null;
+      if (!rid || !recipesFor(data, key).includes(rid)) rid = defaultRecipe(data, key);
+      chosen[key] = rid;
+      if (uses[rid]) { uses[rid].owns.push(key); return; }
+      const r = data.recipes[rid], mid = machineFor(data, rid, opts), m = mid ? data.machines[mid] : null;
       const eff = m ? effects(data, m, r, opts) : { speed: 1, prod: 0, cons: 1 };
-      const per = outPerCraft(r, key, eff.prod);
-      const crafts = rate / per;
-      const exact = m ? crafts * r.t / eff.speed : 0;
-      Object.assign(node, { crafts, machines: exact, speed: eff.speed, prod: eff.prod, cons: eff.cons, noMachine: !m });
-      const row = rec[rid] || (rec[rid] = { recipe: rid, machine: mid, crafts: 0, exact: 0, speed: eff.speed, prod: eff.prod, power: 0 });
-      row.crafts += crafts; row.exact += exact;
-      if (m && m.w && !m.burner) row.power += exact * m.w * eff.cons;
-      for (const o of r.out) if (o[0] !== key) { by[o[0]] = (by[o[0]] || 0) + crafts * outPerCraft(r, o[0], eff.prod); }
+      const net = {};
+      for (const k of new Set(r.out.map(o => o[0]))) net[k] = outPerCraft(r, k, eff.prod);
+      for (const [k, a] of r.in) net[k] = (net[k] || 0) - a;
+      uses[rid] = { r, mid, m, eff, net, owns: [key] };
+      for (const [k] of r.in) visit(k);
+    };
+    const want = {};
+    for (const t of targets) { want[t.key] = (want[t.key] || 0) + t.rate; visit(t.key); }
+    const inLoop = key => {
+      const seen = new Set(), todo = [key];
+      while (todo.length) {
+        const rid = chosen[todo.pop()];
+        for (const [k] of rid ? uses[rid].r.in : []) {
+          if (k === key) return true;
+          if (!seen.has(k)) { seen.add(k); todo.push(k); }
+        }
+      }
+      return false;
+    };
+    const { crafts: runs, supply, surplus } = balance(uses, want, isRaw, inLoop);
+
+    const demand = { ...want };
+    for (const [rid, u] of Object.entries(uses)) for (const [k, v] of Object.entries(u.net)) if (v < 0) demand[k] = (demand[k] || 0) - v * (runs[rid] || 0);
+    function build(key, rate, path) {
+      const node = { key, name: (data.items[key] || {}).n || key, rate, children: [] };
+      const rid = chosen[key];
+      if (!rid || path.has(key)) { node.raw = true; if (rid) node.loop = true; return node; }
+      const { r, mid, m, eff, net } = uses[rid];
+      const own = net[key] > 0 ? (runs[rid] || 0) * net[key] : 0;
+      const share = demand[key] > 0 ? Math.min(1, own / demand[key]) : 0;
+      if (!share && supply[key] > 0) { Object.assign(node, { raw: true, unmade: true, recipe: rid, alternatives: recipesFor(data, key) }); return node; } // the chosen recipe eats as much as it makes
+      const crafts = share ? rate * share / net[key] : 0;
+      const reused = 1 - share > 1e-6 ? rate * (1 - share) : 0;
+      Object.assign(node, { recipe: rid, alternatives: recipesFor(data, key), machine: mid, crafts, reused, machines: m ? crafts * r.t / eff.speed : 0,
+        speed: eff.speed, prod: eff.prod, cons: eff.cons, noMachine: !m });
       const next = new Set(path); next.add(key);
-      for (const [k, a] of r.in) node.children.push(build(k, a * crafts, next));
+      if (crafts) for (const [k, a] of r.in) node.children.push(build(k, a * crafts, next));
       return node;
     }
-    for (const t of opts.targets || []) if (t.rate > 0) roots.push(build(t.key, t.rate, new Set()));
-    // an item that is both a byproduct and a target/ingredient is simply shown as surplus; no re-use is assumed
-    const recipes = Object.values(rec).map(x => ({ ...x, count: x.machine ? Math.ceil(x.exact - 1e-9) : 0 }));
+    const roots = targets.map(t => build(t.key, t.rate, new Set()));
+    const recipes = Object.entries(uses).filter(([rid]) => runs[rid] > 0).map(([rid, { r, mid, m, eff }]) => {
+      const crafts = runs[rid], exact = m ? crafts * r.t / eff.speed : 0;
+      return { recipe: rid, machine: mid, crafts, exact, speed: eff.speed, prod: eff.prod, power: m && m.w && !m.burner ? exact * m.w * eff.cons : 0, count: mid ? Math.ceil(exact - 1e-9) : 0 };
+    });
     const machineTotals = {};
     for (const x of recipes) if (x.machine) machineTotals[x.machine] = (machineTotals[x.machine] || 0) + x.count;
-    const rawList = Object.entries(raw).map(([key, rate]) => ({ key, rate, ...miningFor(data, key, rate, opts) })).sort((a, b) => b.rate - a.rate);
+    const nonZero = o => Object.entries(o).filter(([, rate]) => rate > 0);
+    const rawList = nonZero(supply).map(([key, rate]) => ({ key, rate, ...miningFor(data, key, rate, opts) })).sort((a, b) => b.rate - a.rate);
     const power = sum(recipes, x => x.power) + sum(rawList, x => x.power || 0);
-    return { roots, recipes, raw: rawList, byproducts: Object.entries(by).map(([key, rate]) => ({ key, rate })), machineTotals, power };
+    return { roots, recipes, raw: rawList, byproducts: nonZero(surplus).map(([key, rate]) => ({ key, rate })), machineTotals, power };
   }
 
   /** How many drills / pumps would supply `rate` of a raw resource. */
