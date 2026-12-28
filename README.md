@@ -43,7 +43,7 @@ Defaults live in `gen/config.mjs`.
 
 - `./build.sh`: full rebuild. `npm run build` runs only `gen/gen.mjs` against an existing dump.
 - `npm test`: node's built-in runner, no dependencies. Covers locale parsing, the data model (small fixture), calculator maths,
-  `BASE_PATH` rebasing and the shared `base.css` / `wikis` / server tests.
+  `BASE_PATH` rebasing and the shared `base.css` / `wikis` / server tests. The Bend proofs run separately (below).
 - `packages/wiki-serve/target/release/wiki-serve [port] [root] [host]` (Rust, `packages/wiki-serve`, built by `build.sh`) serves `build/site` (defaults: port **8749**, root `build/site`, host from `BIND_HOST`). GET/HEAD
   only, no directory listings or dotfiles, custom 404, conservative security headers (CSP allows only same-origin assets). Any
   non-default port or host turns on the dev theme in `hosting/dev-theme.css` (`--dev` / `--prod` force it, as do `WIKI_DEV` / `DEV`).
@@ -51,6 +51,20 @@ Defaults live in `gen/config.mjs`.
 - `./deploy.sh` fast-forwards `main` to `origin/main`, runs `build.sh`, installs or kickstarts `com.blaise.factorio-wiki.serve` and checks
   `127.0.0.1:8749`.
 - launchd jobs in `hosting/`: `com.blaise.factorio-wiki.serve` (server) and `com.blaise.factorio-wiki.build` (nightly rebuild, 05:47).
+
+## Blueprint laws (offline)
+
+[LAWS.bend](LAWS.bend) states what an ideal blueprint generator must do; [PROOF.bend](PROOF.bend) proves it. Given any feasible
+seed, an exact feasibility decision procedure and proved cost ceilings, the generator returns the blueprint with the least area,
+then the fewest items, among all legal blueprints that serve the request. The rule here is **one blueprint, placed once**: unlike
+the Mindustry wiki's laws, which these follow, there is no copy count, so a layout that needs tiling does not serve the request.
+
+[Objective.bend](Objective.bend) holds the score and lists the Factorio rules a model must implement, and
+[Ceiling.bend](Ceiling.bend) derives the ceilings from a per-tile price.
+
+`npm run test:proofs` rechecks everything with the BendTT kernel (Bend 2.0.41 and Lean 4.34.0 on PATH, or `BEND` set to the Bend
+binary). The tests use synthetic rules: no Factorio placement and production model, exact decision procedure or seed search exists
+yet, and the site does not use these files.
 
 ## Known gaps
 
