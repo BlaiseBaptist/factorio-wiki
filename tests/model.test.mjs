@@ -16,6 +16,8 @@ test('energy and formula helpers', () => {
   assert.equal(evalFormula('2^(L-1)*100', 3), 400);
   assert.equal(evalFormula('process.exit()', 1), null);
   assert.equal(expectedAmount({ amount_min: 2, amount_max: 4, probability: 0.5 }), 1.5);
+  assert.equal(expectedAmount({ amount: 4, independent_probability: 0.25 }), 1);
+  assert.equal(expectedAmount({ amount: 2, shared_probability: { min: 0.25, max: 1 } }), 1.5);
   assert.deepEqual(recipeCategories({ category: 'chemistry', additional_categories: ['organic'] }), ['chemistry', 'organic']);
   assert.deepEqual(recipeCategories({ categories: ['crafting', 'electromagnetics'] }), ['crafting', 'electromagnetics']);
 });

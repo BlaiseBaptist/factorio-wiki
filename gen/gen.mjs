@@ -437,10 +437,20 @@ emit('/quality/', { title: 'Quality', crumbs: [['/', 'Home'], [null, 'Quality']]
 
 // ---------- calculator, home, misc ----------
 const calcData = buildCalcData(M, iconUrl);
+// The blueprint generator is optional here: build.sh compiles packages/blueprint first.
+const generator = path.join(ROOT, 'packages/blueprint/target/wasm32-unknown-unknown/release/blueprint.wasm');
+if (!fs.existsSync(generator)) { log('no blueprint generator built; the calculator goes without blueprints'); calcData.bp = null; }
+else {
+  calcData.version = VERSION.split('.').map(Number);
+  fs.copyFileSync(generator, path.join(OUT, 'assets/blueprint.wasm'));
+}
+const blueprintScript = asset('blueprint.js'), workerVersion = crypto.createHash('sha1');
+for (const f of ['blueprint.js', 'blueprint-worker.js', 'blueprint.wasm']) if (f !== 'blueprint.wasm' || calcData.bp) workerVersion.update(fs.readFileSync(f === 'blueprint.wasm' ? generator : path.join(ROOT, 'gen', f)));
+const blueprintWorker = asset('blueprint-worker.js').replace(/v=.*/, `v=${workerVersion.digest('hex').slice(0, 8)}`);
 write('calc-data.json', JSON.stringify(calcData));
 emit('/calc/', { title: 'Production calculator', crumbs: [['/', 'Home'], [null, 'Calculator']], desc: 'Factorio production calculator: machines and raw inputs for any item rate.',
-  scripts: [asset('calc.js'), asset('calc-ui.js')],
-  body: `<h1>Production calculator</h1><p class="muted">Pick what we want to make and how fast. The calculator works back through the whole production chain using the real recipe numbers from Factorio ${esc(VERSION)}: how many of each machine we need, the raw resources they eat and the electric power. Switch recipes and machines in the chain; tick “supplied” for anything we bring in ourselves. Everything is saved in the URL.</p><div id="calc" class="calc"><noscript>The calculator needs JavaScript.</noscript></div>` });
+  scripts: [asset('calc.js'), blueprintScript, asset('calc-ui.js')],
+  body: `<h1>Production calculator</h1><p class="muted">Pick what we want to make and how fast. The calculator works back through the whole production chain using the real recipe numbers from Factorio ${esc(VERSION)}: how many of each machine we need, the raw resources they eat and the electric power. Switch recipes and machines in the chain; tick “supplied” for anything we bring in ourselves. “Make a blueprint” lays the whole chain out as one blueprint string to paste into the game. Everything is saved in the URL.</p><div id="calc" class="calc" data-blueprint-worker="${blueprintWorker}"><noscript>The calculator needs JavaScript.</noscript></div>` });
 
 emit('/', { title: 'Factorio Wiki', desc: 'Self-hosted, ad-free Factorio reference with Space Age: items, recipes, technologies, buildings and a production calculator.',
   body: `<div class="welcome"><h1>Factorio Wiki</h1><p>A fast, ad-free reference generated from the game's own data (Factorio ${esc(VERSION)}, base + Space Age). Press <kbd>/</kbd> to search anywhere.</p><input id="bigq" type="search" placeholder="Search items, recipes, technologies, buildings…" autocomplete="off" aria-label="Search"></div>

@@ -5,7 +5,8 @@ A self-hosted, ad-free Factorio reference (base game + Space Age) generated from
 link (footer: **Other wikis**) opens `/wikis/`, which lists every sister wiki.
 
 Pages: items, fluids, recipes (plus recycling), technologies and tech tree, buildings by kind (sortable comparison tables), modules,
-ammunition, planets, space connections, asteroids, quality tiers and a production calculator (machines, modules, beacons, quality).
+ammunition, planets, space connections, asteroids, quality tiers and a production calculator (machines, modules, beacons, quality)
+that can lay a whole chain out as one blueprint string.
 Space Age content carries a purple **Space Age** badge. Search is client-side.
 
 ## Pipeline
@@ -27,6 +28,19 @@ Sources: `gen/gen.mjs` (pages), `gen/model.mjs` (items, recipes, techs, entities
 `gen/locale.mjs` (cfg and strings), `gen/calc.js` (calculator maths, shared by browser and tests), `gen/calcdata.mjs`,
 `gen/icons.mjs`, `gen/rebase.mjs` (`BASE_PATH` rewriting), front end in `gen/app.js`, `gen/calc-ui.js`, `gen/style.css`, and the server, `packages/wiki-serve`.
 
+## Blueprints
+
+**Make a blueprint** in the calculator turns the chain into one blueprint that makes the whole requested rate. `gen/blueprint.js` builds
+the request, and `packages/blueprint` (Rust, compiled to WebAssembly) lays it out in a worker; the steps are described in its `src/lib.rs`.
+The search is a heuristic, so layouts work but are not the smallest possible. Every layout is checked before it is shown, and the
+page says why when there is none.
+
+- `build.sh` needs `rustup target add wasm32-unknown-unknown`.
+- `node tests/blueprint-sim/run.mjs [item@rate ...]` places blueprints in the real game (docker, after `build.sh`) and measures what
+  comes out. Set `WARM` (ticks) higher for chains with a lot of fluid to fill.
+- Not supported: beacons, quality modules, rocket silos and more than 1500 machines. Mining is not included: ore comes in on belts.
+  Byproducts leave through outlets of their own instead of being reused, so a blueprint can take in more than the chain shows.
+
 ## Configuration
 
 Defaults live in `gen/config.mjs`.
@@ -42,7 +56,7 @@ Defaults live in `gen/config.mjs`.
 ## Build, test, serve, deploy
 
 - `./build.sh`: full rebuild. `npm run build` runs only `gen/gen.mjs` against an existing dump.
-- `npm test`: node's built-in runner, no dependencies. Covers locale parsing, the data model (small fixture), calculator maths,
+- `npm test`: node's built-in runner, plus cargo for the server and the blueprint generator. Covers locale parsing, the data model (small fixture), calculator maths,
   `BASE_PATH` rebasing and the shared `base.css` / `wikis` / server tests. The Bend proofs run separately (below).
 - `packages/wiki-serve/target/release/wiki-serve [port] [root] [host]` (Rust, `packages/wiki-serve`, built by `build.sh`) serves `build/site` (defaults: port **8749**, root `build/site`, host from `BIND_HOST`). GET/HEAD
   only, no directory listings or dotfiles, custom 404, conservative security headers (CSP allows only same-origin assets). Any

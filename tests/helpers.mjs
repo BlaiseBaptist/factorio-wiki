@@ -29,8 +29,10 @@ export const rawFixture = () => ({
   },
   fluid: {}, 'recipe-category': { crafting: {}, smelting: {} }, 'item-group': {}, 'item-subgroup': {}, 'surface-property': {}, planet: {}, 'space-connection': {}, quality: {}, 'asteroid-chunk': {}, asteroid: {},
 });
-export function loadCalc() {
-  const ctx = { module: { exports: {} } }; ctx.globalThis = ctx;
-  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'gen/calc.js'), 'utf8'), ctx);
+/** Runs a browser script that also exports for node. */
+export function loadScript(file) {
+  const ctx = { module: { exports: {} }, TextEncoder, TextDecoder, WebAssembly }; ctx.globalThis = ctx;
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, file), 'utf8'), ctx);
   return ctx.module.exports;
 }
+export const loadCalc = () => loadScript('gen/calc.js');

@@ -44,6 +44,8 @@ fi
 rm -rf build/next && mkdir -p build/next
 # The static server (packages/wiki-serve, shared by every wiki); deploy.sh restarts it.
 cargo build -q --release --manifest-path packages/wiki-serve/Cargo.toml
+# The calculator's blueprint generator, for the browser (rustup target add wasm32-unknown-unknown).
+cargo build -q --release --target wasm32-unknown-unknown --manifest-path packages/blueprint/Cargo.toml
 OUT=build/next node gen/gen.mjs
 # atomic-ish swap so the live site never serves a half-built tree
 rm -rf build/old; [[ -d build/site ]] && mv build/site build/old; mv build/next build/site; rm -rf build/old
