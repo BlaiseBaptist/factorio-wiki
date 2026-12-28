@@ -123,14 +123,17 @@ ${S.targets.length > 1 ? `<button type="button" class="t-del" data-ti="${i}" ari
   const mw = w => w >= 1e9 ? `${fmt(w / 1e9, 3)} GW` : w >= 1e6 ? `${fmt(w / 1e6, 3)} MW` : `${fmt(w / 1e3, 3)} kW`;
 
   // ---- list view ----
+  const reusedTxt = (n, all) => n.reused ? `<span class="muted">${all ? '' : `${rateTxt(n.key, n.reused)} `}from byproducts</span>` : '';
   function nodeHtml(n, depth, ti) {
     const rate = `<span class="rate">${rateTxt(n.key, n.rate)}</span>`;
     const hasRecipes = C.recipesFor(data, n.key).length > 0;
     let right, sup = '';
+    const alt = n.alternatives?.length > 1 ? `<select class="pick" data-recipe="${n.key}" aria-label="Recipe">${n.alternatives.map(id => `<option value="${id}"${id === n.recipe ? ' selected' : ''}>${esc(data.recipes[id].n)}</option>`).join('')}</select>` : '';
     if (n.raw) {
       const forced = S.raw[n.key] === true;
-      right = n.loop ? '<span class="muted">loop — supplied by the chain above</span>' : forced ? '<span class="muted">supplied</span>' : '<span class="muted">raw resource</span>';
-      if (hasRecipes && !n.loop) sup = `<label class="sup" title="${forced || !C.isRawDefault(data, n.key) ? 'Untick to make this in the chain' : 'Tick off to make this from a recipe instead'}"><input type="checkbox" data-raw="${n.key}" checked> supplied</label>`;
+      right = n.unmade ? '<span class="no">this recipe uses as much as it makes; pick another or bring it in</span>' + alt : n.loop ? '<span class="muted">loop — supplied by the chain above</span>' : forced ? '<span class="muted">supplied</span>' : '<span class="muted">raw resource</span>';
+      right += reusedTxt(n);
+      if (hasRecipes && !n.loop) sup = `<label class="sup" title="${n.unmade ? "I'll supply this myself" : forced || !C.isRawDefault(data, n.key) ? 'Untick to make this in the chain' : 'Tick off to make this from a recipe instead'}"><input type="checkbox" data-raw="${n.key}"${n.unmade ? '' : ' checked'}> supplied</label>`;
     } else {
       const N = ceilN(n.machines), whole = isWhole(n.machines);
       const ms = C.machinesFor(data, n.recipe);
@@ -140,9 +143,8 @@ ${S.targets.length > 1 ? `<button type="button" class="t-del" data-ti="${i}" ari
         : `<b>${N}×</b>`;
       const mach = !n.machine ? '<span class="no">no machine can craft this</span>'
         : `<span class="bld">${mIcon(n.machine)}${cnt} <span class="muted">(${fmt(n.machines)})</span></span>${ms.length > 1 ? `<select class="pick" data-rm="${n.recipe}" aria-label="Machine">${ms.map(id => `<option value="${id}"${id === n.machine ? ' selected' : ''}>${esc(data.machines[id].n)}</option>`).join('')}</select>` : `<a href="${mLink(n.machine)}">${esc(mName(n.machine))}</a>`}`;
-      const alt = n.alternatives.length > 1 ? `<select class="pick" data-recipe="${n.key}" aria-label="Recipe">${n.alternatives.map(id => `<option value="${id}"${id === n.recipe ? ' selected' : ''}>${esc(data.recipes[id].n)}</option>`).join('')}</select>` : '';
       const pw = nodePower(n);
-      right = `${mach}${alt}${n.prod ? `<span class="prodtag" title="Productivity bonus">+${fmt(n.prod * 100, 3)}% prod</span>` : ''}${pw ? `<span class="pw">⚡ ${mw(pw)}</span>` : ''}`;
+      right = `${n.crafts ? mach : ''}${reusedTxt(n, !n.crafts)}${alt}${n.prod && n.crafts ? `<span class="prodtag" title="Productivity bonus">+${fmt(n.prod * 100, 3)}% prod</span>` : ''}${pw ? `<span class="pw">⚡ ${mw(pw)}</span>` : ''}`;
       if (depth > 0) sup = `<label class="sup" title="I'll supply this myself"><input type="checkbox" data-raw="${n.key}"> supplied</label>`;
     }
     return `<li><div class="row">${resChip(n.key)}${rate}<span class="arrow">←</span>${right}${sup}</div>${n.children.length ? `<ul>${n.children.map(c => nodeHtml(c, depth + 1)).join('')}</ul>` : ''}</li>`;
@@ -172,9 +174,11 @@ ${S.targets.length > 1 ? `<button type="button" class="t-del" data-ti="${i}" ari
       }
       const n = it.n;
       let bottom;
-      if (n.raw) bottom = `<span class="muted">${n.loop ? 'loop' : S.raw[n.key] === true ? 'supplied' : 'raw'}</span>`;
+      if (n.raw) bottom = `<span class="muted">${n.loop ? 'loop' : n.unmade ? 'not made' : S.raw[n.key] === true ? 'supplied' : 'raw'}</span>`;
+      else if (!n.crafts) bottom = '<span class="muted">from byproducts</span>';
       else if (!n.machine) bottom = '<span class="no">no machine</span>';
-      else { const pw = nodePower(n); bottom = `${mIcon(n.machine)}<b>${ceilN(n.machines)}×</b><span class="fb">${esc(mName(n.machine))}</span>${pw ? `<span class="pw">⚡${mw(pw)}</span>` : ''}`; }
+      else { const pw = nodePower(n); bottom = `${mIcon(n.machine)}<b>${ceilN(n.machines)}×</b><span class="fb">${n.reused ? '' : esc(mName(n.machine))}</span>${pw ? `<span class="pw">⚡${mw(pw)}</span>` : ''}`; }
+      if (n.reused && (n.raw || n.crafts)) bottom += `<span class="muted" title="from byproducts">+${fmt(n.reused * S.mul)} reused</span>`;
       cards.push(`<div class="fcard${it.d === 0 ? ' root' : ''}${n.raw ? ' leaf' : ''}" style="left:${it.x}px;top:${it.y}px;width:${W}px;height:${H}px"><a class="ftop" href="${link(n.key)}">${icon(n.key)}<span>${esc(iname(n.key))}</span><b>${rateTxt(n.key, n.rate)}</b></a><div class="fbot">${bottom}</div></div>`);
     }
     return `<div class="flow-wrap"><div class="flow" style="width:${width}px;height:${height}px"><svg width="${width}" height="${height}"><defs><marker id="farr" viewBox="0 0 8 8" refX="2" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="var(--muted)"/></marker></defs><g class="fedges">${edges.join('')}</g></svg>${cards.join('')}</div></div>
@@ -195,16 +199,24 @@ ${res.raw.length ? `<h3>Raw inputs</h3>${res.raw.map(x => `<div class="sline">${
 ${res.byproducts.length ? `<h3>Byproducts</h3>${res.byproducts.map(b => `<div class="sline">${resChip(b.key)}<b>${rateTxt(b.key, b.rate)}</b></div>`).join('')}` : ''}</div></div>
 <div class="chain-head"><h2>Production chain</h2><div class="seg" id="c-view-seg"><button type="button" data-view="list" class="${S.view === 'tree' ? '' : 'on'}">☰ List</button><button type="button" data-view="tree" class="${S.view === 'tree' ? 'on' : ''}">⑂ Tree</button></div></div>
 ${S.view === 'tree' ? flowHtml(res.roots) : `<ul class="ctree">${S.targets.map((t, i) => t.rate > 0 ? nodeHtml(rootOf(res.roots, i), 0, i) : '').join('')}</ul>`}
-<p class="muted small">Byproducts are shown as surplus and never fed back in. Fractional numbers in brackets show the exact need; build the rounded-up count.</p>`;
+<p class="muted small">The chain uses its own byproducts first; only what is left over is listed as a byproduct. Fractional numbers in brackets show the exact need; build the rounded-up count.</p>`;
     return res;
   }
   function render() { saveHash(); renderSetup(); renderOut(); }
 
-  // Machine count is linear in the rate, so the rate for exactly n machines is a single rescale.
+  // One target: machine count is linear in the rate, so one rescale is exact. Byproducts of other targets bend it, so bisect.
   const rootOf = (roots, i) => roots[S.targets.slice(0, i).filter(t => t.rate > 0).length];
   function setBlocks(i, n) {
-    const t = S.targets[i], node = t.rate > 0 && rootOf(solve().roots, i);
-    if (node && node.machines > 0 && n > 0) t.rate = t.rate * n / node.machines;
+    const t = S.targets[i], was = t.rate;
+    if (!(was > 0 && n > 0)) return;
+    const at = rate => { t.rate = rate; return rootOf(solve().roots, i).machines || 0; };
+    const hit = m => Math.abs(m - n) < 1e-7 * n;
+    const m0 = at(was);
+    if (m0 > 0 && hit(at(was * n / m0))) return;
+    let lo = 0, hi = was;
+    for (let k = 0; k < 40 && at(hi) < n; k++) { lo = hi; hi *= 2; }
+    for (let k = 0; k < 60; k++) { const mid = (lo + hi) / 2; if (at(mid) < n) lo = mid; else hi = mid; }
+    if (!hit(at(hi))) t.rate = was;
   }
   const stepRate = (v, dir) => {
     const s = v >= 100 ? 10 : v >= 10 ? 1 : v >= 1 ? 0.5 : 0.1;

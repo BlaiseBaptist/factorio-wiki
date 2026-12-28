@@ -70,7 +70,7 @@ yet, and the site does not use these files.
 
 - Ammo damage counts only direct/projectile damage (shotgun, artillery and area effects show as 0 or partial).
 - No resource-patch or map-generation details.
-- The calculator ignores burner-machine fuel use, mining productivity research and byproduct reuse.
+- The calculator ignores burner-machine fuel use and mining productivity research.
 - Space Age labelling comes from the locale file that defines a name (first mod wins).
 
 ## Hosting: one Tailscale node per wiki

@@ -57,3 +57,90 @@ test('machine override, alternative recipe choice and loops do not blow up', () 
   const o = C.solve(data, { targets: [{ key: gear, rate: 1 }], recipeMachine: { 'iron-plate': 'electric-furnace' } });
   assert.ok(o.recipes.length === 2);
 });
+
+// ---- byproducts: hand-made oil and uranium data with the game's recipe numbers ----
+const oil = () => {
+  const d = structuredClone(data);
+  const add = (id, inn, out) => { d.recipes[id] = { n: id, t: 5, cats: ['crafting'], in: inn, out: out.map(o => [...o, 0]), p: 0, mp: 3, o: 100, en: 1, main: null }; };
+  add('adv', [['fluid:water', 50], ['fluid:crude', 100]], [['fluid:heavy', 25], ['fluid:light', 45], ['fluid:gas', 55]]);
+  add('basic', [['fluid:crude', 100]], [['fluid:gas', 45]]);
+  add('crack-heavy', [['fluid:water', 30], ['fluid:heavy', 40]], [['fluid:light', 30]]);
+  add('crack-light', [['fluid:water', 30], ['fluid:light', 30]], [['fluid:gas', 20]]);
+  return d;
+};
+const cracking = { 'fluid:heavy': 'adv', 'fluid:light': 'crack-heavy', 'fluid:gas': 'crack-light' };
+const rateIn = (list, key) => list.find(x => x.key === key)?.rate ?? 0;
+const crafts = (r, id) => r.recipes.find(x => x.recipe === id)?.crafts ?? 0;
+
+test('cracking uses every refinery output', () => {
+  const r = C.solve(oil(), { targets: [{ key: 'fluid:gas', rate: 97.5 }], recipes: cracking });
+  close(rateIn(r.raw, 'fluid:crude'), 100, 1e-6);   // 55 + (45 + 25 * 3/4) * 2/3 = 97.5 gas per 100 crude
+  close(crafts(r, 'adv'), 1, 1e-6);
+  close(crafts(r, 'crack-heavy'), 25 / 40, 1e-6);
+  close(crafts(r, 'crack-light'), 63.75 / 30, 1e-6);
+  assert.equal(r.byproducts.length, 0);
+  const sums = {}; (function walk(n) { if (n.recipe) sums[n.recipe] = (sums[n.recipe] || 0) + n.crafts; n.children.forEach(walk); })(r.roots[0]);
+  for (const id of ['adv', 'crack-heavy', 'crack-light']) close(sums[id], crafts(r, id), 1e-6);   // the tree adds up to the totals
+  close(r.roots[0].reused, 55, 1e-6);
+});
+test('byproducts nothing needs stay surplus and are not cracked for no reason', () => {
+  const r = C.solve(oil(), { targets: [{ key: 'fluid:heavy', rate: 25 }, { key: 'fluid:gas', rate: 10 }], recipes: cracking });
+  close(crafts(r, 'adv'), 1, 1e-6);
+  assert.equal(crafts(r, 'crack-light'), 0);
+  close(rateIn(r.byproducts, 'fluid:gas'), 45, 1e-6);
+  close(rateIn(r.byproducts, 'fluid:light'), 45, 1e-6);
+});
+test('a recipe chosen for one product is not overrun to replace another chosen recipe', () => {
+  const r = C.solve(oil(), { targets: [{ key: 'fluid:heavy', rate: 25 }, { key: 'fluid:gas', rate: 100 }], recipes: { 'fluid:heavy': 'adv', 'fluid:gas': 'basic' } });
+  close(crafts(r, 'adv'), 1, 1e-6);
+  close(crafts(r, 'basic'), 1, 1e-6);
+});
+test('self-feeding recipes use their net output; ones that make nothing need supply', () => {
+  const d = structuredClone(data);
+  d.recipes.kov = { n: 'kov', t: 60, cats: ['crafting'], in: [['item:u235', 40], ['item:u238', 5]], out: [['item:u235', 41, 0], ['item:u238', 2, 0]], p: 0, mp: 3, o: 100, en: 1, main: 'item:u235' };
+  d.recipes.rod = { n: 'rod', t: 1, cats: ['crafting'], in: [['item:u235', 100]], out: [['item:rod', 1, 0]], p: 0, mp: 3, o: 101, en: 1, main: 'item:rod' };
+  const r = C.solve(d, { targets: [{ key: 'item:u235', rate: 1 }], raw: { 'item:u238': true } });
+  close(crafts(r, 'kov'), 1, 1e-6);
+  close(rateIn(r.raw, 'item:u238'), 3, 1e-6);
+  assert.equal(rateIn(r.raw, 'item:u235'), 0);
+  d.recipes.kov.out[0][1] = 40;
+  const s = C.solve(d, { targets: [{ key: 'item:u235', rate: 1 }], raw: { 'item:u238': true } });
+  close(rateIn(s.raw, 'item:u235'), 1, 1e-6);
+  assert.ok(s.roots[0].unmade);
+  const u = C.solve(d, { targets: [{ key: 'item:rod', rate: 1 }], raw: { 'item:u238': true } });
+  close(crafts(u, 'rod'), 1, 1e-6);   // the shortage lands on the loop, not on the finished item
+  close(rateIn(u.raw, 'item:u235'), 100, 1e-6);
+});
+test('the tree agrees with the totals for shared recipes, returned ingredients and supplied items', () => {
+  const both = C.solve(oil(), { targets: [{ key: 'fluid:heavy', rate: 25 }, { key: 'fluid:light', rate: 45 }], recipes: { 'fluid:heavy': 'adv', 'fluid:light': 'adv' } });
+  close(both.roots[0].crafts + both.roots[1].crafts, crafts(both, 'adv'), 1e-6);
+  const d = structuredClone(data);
+  d.recipes.kov = { n: 'kov', t: 60, cats: ['crafting'], in: [['item:u235', 40], ['item:u238', 5]], out: [['item:u235', 41, 0], ['item:u238', 2, 0]], p: 0, mp: 3, o: 100, en: 1, main: 'item:u235' };
+  const k = C.solve(d, { targets: [{ key: 'item:u235', rate: 1 }], raw: { 'item:u238': true } });
+  close(k.roots[0].children.find(c => c.key === 'item:u238').rate, 3, 1e-6);
+  const s = C.solve(oil(), { targets: [{ key: 'fluid:heavy', rate: 25 }, { key: 'fluid:gas', rate: 97.5 }], recipes: cracking, raw: { 'fluid:light': true } });
+  const light = s.roots[1].children.find(c => c.key === 'fluid:light');
+  close(light.reused, 45, 1e-6);
+  close(light.rate - light.reused, rateIn(s.raw, 'fluid:light'), 1e-6);
+});
+test('surplus is cracked only as far as needed, before more oil is refined', () => {
+  const r = C.solve(oil(), { targets: [{ key: 'fluid:heavy', rate: 25 }, { key: 'fluid:gas', rate: 64 }], recipes: { ...cracking, 'fluid:light': 'adv' } });
+  close(crafts(r, 'adv'), 1, 1e-6);
+  close(crafts(r, 'crack-light'), 9 / 20, 1e-6);
+  close(rateIn(r.byproducts, 'fluid:light'), 45 - 13.5, 1e-6);
+});
+test('the order of the outputs does not change the result', () => {
+  const d = oil();
+  d.recipes.liquefy = { n: 'liquefy', t: 5, cats: ['crafting'], in: [['item:coal', 10], ['fluid:heavy', 25]], out: [['fluid:heavy', 90, 0], ['fluid:light', 20, 0], ['fluid:gas', 10, 0]], p: 0, mp: 3, o: 101, en: 1, main: null };
+  const targets = [{ key: 'fluid:heavy', rate: 25 }, { key: 'fluid:light', rate: 35 }, { key: 'fluid:gas', rate: 15 }];
+  for (const t of [targets, [...targets].reverse()]) {
+    const r = C.solve(d, { targets: t, recipes: { 'fluid:heavy': 'adv', 'fluid:light': 'adv', 'fluid:gas': 'liquefy' } });
+    close(crafts(r, 'adv'), 1, 1e-6);
+    assert.equal(crafts(r, 'liquefy'), 0);
+  }
+  // Both ways run one recipe on 150 raw units: a tie.
+  d.recipes.liquefy = { ...d.recipes.liquefy, in: [['item:coal', 10], ['fluid:heavy', 25], ['fluid:steam', 50]] };
+  const tied = [{ key: 'fluid:heavy', rate: 25 }, { key: 'fluid:gas', rate: 25 }];
+  const [a, b] = [tied, [...tied].reverse()].map(t => C.solve(d, { targets: t, recipes: { 'fluid:heavy': 'adv', 'fluid:gas': 'liquefy' } }));
+  for (const id of ['adv', 'liquefy']) close(crafts(a, id), crafts(b, id), 1e-6);
+});
