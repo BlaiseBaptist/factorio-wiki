@@ -111,7 +111,7 @@
       let e = 0; while (e < n && !improves(e)) e++;
       if (e === n) break;
       let l = -1, best = Infinity;
-      for (let i = 0; i < T.length; i++) if (T[i][e] > EPS) {
+      for (let i = 0; i < T.length; i++) if (T[i][e] > 1e-7) { // dividing by anything smaller magnifies rounding errors
         const q = T[i][n] / T[i][e];
         if (l < 0 || q < best - 1e-12 || (q <= best + 1e-12 && basis[i] < basis[l])) { best = Math.min(best, q); l = i; }
       }
@@ -137,28 +137,35 @@
     const keys = [...new Set([...Object.keys(targets), ...Object.values(uses).flatMap(u => Object.keys(u.net))])];
     if (!scale) return { crafts: {}, supply: {}, surplus: {} };
     const row = Object.fromEntries(keys.map((k, i) => [k, i]));
-    const owned = new Set(Object.values(uses).flatMap(u => u.owns));
-    const attempt = off => {
-      const ids = Object.keys(uses).filter(id => !off.has(id));
+    // Each recipe runs exactly as much as one item it was chosen for needs, or not at all when byproducts already cover them.
+    // Usually there is one way to do that; where recipes share outputs, try each way until nothing is missing.
+    const made = {};
+    for (const u of Object.values(uses)) for (const k in u.net) if (u.net[k] > 0) made[k] = (made[k] || 0) + 1;
+    const modes = Object.entries(uses).map(([id, u]) => [id, [...u.owns, ...(u.owns.every(k => made[k] > (u.net[k] > 0 ? 1 : 0)) ? [null] : [])]]);
+    const looped = new Set(keys.filter(k => !isRaw(k) && inLoop(k)));
+    const attempt = pick => {
+      const ids = Object.keys(uses).filter(id => pick[id] !== null), exact = new Set(Object.values(pick));
       const size = ids.map(id => Math.max(1e-12, ...Object.values(uses[id].net).map(Math.abs)));
-      const cols = ids.map((id, i) => ({ a: Object.fromEntries(Object.entries(uses[id].net).map(([k, v]) => [row[k], v / size[i]])), cost: [0, 0, 0, 0] }));
-      // Cost tiers: outside supply of things the chain can make, then of loops that cannot feed themselves, then overproduction of things it makes on purpose, then raw input.
-      for (const k of keys) cols.push({ a: { [row[k]]: 1 }, cost: isRaw(k) ? [0, 0, 0, k === 'fluid:water' ? 1e-3 : 1] : inLoop(k) ? [0, 1, 0, 0] : [1, 0, 0, 0] });
-      for (const k of keys) cols.push({ a: { [row[k]]: -1 }, cost: [0, 0, owned.has(k) ? 1 : 0, 0] });
+      const cols = ids.map((id, i) => ({ a: Object.fromEntries(Object.entries(uses[id].net).map(([k, v]) => [row[k], v / size[i]])), cost: [0, 0, 0] }));
+      // Cost tiers: outside supply of things the chain can make, then of loops that cannot feed themselves, then raw input.
+      for (const k of keys) cols.push({ a: { [row[k]]: 1 }, cost: isRaw(k) ? [0, 0, 1] : looped.has(k) ? [0, 1, 0] : [1, 0, 0] });
+      const spare = keys.filter(k => !exact.has(k));
+      for (const k of spare) cols.push({ a: { [row[k]]: -1 }, cost: [0, 0, 0] });
       const x = simplex(cols, keys.map(k => (targets[k] || 0) / scale), keys.map((_, i) => ids.length + i));
-      const pick = (names, from, f = () => 1) => Object.fromEntries(names.map((k, i) => [k, x[from + i] > 1e-9 ? x[from + i] * scale / f(i) : 0]));
-      return { crafts: pick(ids, 0, i => size[i]), supply: pick(keys, ids.length), surplus: pick(keys, ids.length + keys.length) };
+      const read = (names, from, f = () => 1) => Object.fromEntries(names.map((k, i) => [k, x[from + i] > 1e-9 ? x[from + i] * scale / f(i) : 0]));
+      const supply = read(keys, ids.length), missing = [false, true].map(loop => sum(keys.filter(k => !isRaw(k) && looped.has(k) === loop), k => supply[k]));
+      return { crafts: read(ids, 0, i => size[i]), supply, surplus: read(spare, ids.length + keys.length), missing };
     };
-    const missing = r => sum(keys.filter(k => !isRaw(k)), k => r.supply[k]);
-    // A recipe never runs just to turn one surplus into another: switch it off when everything it was chosen for is in surplus.
-    const off = new Set();
-    let res = attempt(off);
-    for (const id of Object.keys(uses)) {
-      if (!(res.crafts[id] > 0) || !uses[id].owns.every(k => res.surplus[k] > 0)) continue;
-      const without = attempt(new Set([...off, id]));
-      if (missing(without) <= missing(res) + 1e-9 * scale) { off.add(id); res = without; }
+    let best = null;
+    const total = Math.min(512, modes.reduce((n, [, m]) => n * m.length, 1));
+    for (let n = 0; n < total; n++) {
+      let c = n;
+      const res = attempt(Object.fromEntries(modes.map(([id, m]) => { const v = m[c % m.length]; c = Math.floor(c / m.length); return [id, v]; })));
+      const gain = best ? [0, 1].map(t => best.missing[t] - res.missing[t]).find(d => Math.abs(d) > 1e-7 * scale) || 0 : 1;
+      if (gain > 0) best = res;
+      if (!best.missing[0] && !best.missing[1]) break;
     }
-    return res;
+    return best;
   }
 
   /**
@@ -204,20 +211,31 @@
 
     const demand = { ...want };
     for (const [rid, u] of Object.entries(uses)) for (const [k, v] of Object.entries(u.net)) if (v < 0) demand[k] = (demand[k] || 0) - v * (runs[rid] || 0);
+    const leftover = (rate, share) => 1 - share > 1e-6 ? rate * (1 - share) : 0;
+    // A recipe chosen for several items is shown under the one that sets how often it runs; the others are its byproducts.
+    const driver = rid => uses[rid].owns.find(k => !(surplus[k] > 0)) || uses[rid].owns[0];
     function build(key, rate, path) {
       const node = { key, name: (data.items[key] || {}).n || key, rate, children: [] };
       const rid = chosen[key];
-      if (!rid || path.has(key)) { node.raw = true; if (rid) node.loop = true; return node; }
+      if (!rid || path.has(key)) {
+        node.raw = true;
+        if (rid) node.loop = true;
+        else node.reused = leftover(rate, (supply[key] || 0) / demand[key]);
+        return node;
+      }
       const { r, mid, m, eff, net } = uses[rid];
-      const own = net[key] > 0 ? (runs[rid] || 0) * net[key] : 0;
+      const own = net[key] > 0 && key === driver(rid) ? (runs[rid] || 0) * net[key] : 0;
       const share = demand[key] > 0 ? Math.min(1, own / demand[key]) : 0;
       if (!share && supply[key] > 0) { Object.assign(node, { raw: true, unmade: true, recipe: rid, alternatives: recipesFor(data, key) }); return node; } // the chosen recipe eats as much as it makes
       const crafts = share ? rate * share / net[key] : 0;
-      const reused = 1 - share > 1e-6 ? rate * (1 - share) : 0;
+      const reused = leftover(rate, share);
       Object.assign(node, { recipe: rid, alternatives: recipesFor(data, key), machine: mid, crafts, reused, machines: m ? crafts * r.t / eff.speed : 0,
         speed: eff.speed, prod: eff.prod, cons: eff.cons, noMachine: !m });
       const next = new Set(path); next.add(key);
-      if (crafts) for (const [k, a] of r.in) node.children.push(build(k, a * crafts, next));
+      if (crafts) for (const [k, a] of r.in) {
+        const need = k === key ? a : Math.max(0, -net[k]); // what the recipe gives back is not needed from elsewhere
+        if (need) node.children.push(build(k, need * crafts, next));
+      }
       return node;
     }
     const roots = targets.map(t => build(t.key, t.rate, new Set()));

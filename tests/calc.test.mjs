@@ -111,3 +111,21 @@ test('self-feeding recipes use their net output; ones that make nothing need sup
   close(crafts(u, 'rod'), 1, 1e-6);   // the shortage lands on the loop, not on the finished item
   close(rateIn(u.raw, 'item:u235'), 100, 1e-6);
 });
+test('the tree agrees with the totals for shared recipes, returned ingredients and supplied items', () => {
+  const both = C.solve(oil(), { targets: [{ key: 'fluid:heavy', rate: 25 }, { key: 'fluid:light', rate: 45 }], recipes: { 'fluid:heavy': 'adv', 'fluid:light': 'adv' } });
+  close(both.roots[0].crafts + both.roots[1].crafts, crafts(both, 'adv'), 1e-6);
+  const d = structuredClone(data);
+  d.recipes.kov = { n: 'kov', t: 60, cats: ['crafting'], in: [['item:u235', 40], ['item:u238', 5]], out: [['item:u235', 41, 0], ['item:u238', 2, 0]], p: 0, mp: 3, o: 100, en: 1, main: 'item:u235' };
+  const k = C.solve(d, { targets: [{ key: 'item:u235', rate: 1 }], raw: { 'item:u238': true } });
+  close(k.roots[0].children.find(c => c.key === 'item:u238').rate, 3, 1e-6);
+  const s = C.solve(oil(), { targets: [{ key: 'fluid:heavy', rate: 25 }, { key: 'fluid:gas', rate: 97.5 }], recipes: cracking, raw: { 'fluid:light': true } });
+  const light = s.roots[1].children.find(c => c.key === 'fluid:light');
+  close(light.reused, 45, 1e-6);
+  close(light.rate - light.reused, rateIn(s.raw, 'fluid:light'), 1e-6);
+});
+test('surplus is cracked only as far as needed, before more oil is refined', () => {
+  const r = C.solve(oil(), { targets: [{ key: 'fluid:heavy', rate: 25 }, { key: 'fluid:gas', rate: 64 }], recipes: { ...cracking, 'fluid:light': 'adv' } });
+  close(crafts(r, 'adv'), 1, 1e-6);
+  close(crafts(r, 'crack-light'), 9 / 20, 1e-6);
+  close(rateIn(r.byproducts, 'fluid:light'), 45 - 13.5, 1e-6);
+});
