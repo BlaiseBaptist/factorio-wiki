@@ -177,7 +177,7 @@ ${S.targets.length > 1 ? `<button type="button" class="t-del" data-ti="${i}" ari
       if (n.raw) bottom = `<span class="muted">${n.loop ? 'loop' : n.unmade ? 'not made' : S.raw[n.key] === true ? 'supplied' : 'raw'}</span>`;
       else if (!n.crafts) bottom = '<span class="muted">from byproducts</span>';
       else if (!n.machine) bottom = '<span class="no">no machine</span>';
-      else { const pw = nodePower(n); bottom = `${mIcon(n.machine)}<b>${ceilN(n.machines)}×</b><span class="fb">${esc(mName(n.machine))}</span>${pw ? `<span class="pw">⚡${mw(pw)}</span>` : ''}`; }
+      else { const pw = nodePower(n); bottom = `${mIcon(n.machine)}<b>${ceilN(n.machines)}×</b><span class="fb">${n.reused ? '' : esc(mName(n.machine))}</span>${pw ? `<span class="pw">⚡${mw(pw)}</span>` : ''}`; }
       if (n.reused && (n.raw || n.crafts)) bottom += `<span class="muted" title="from byproducts">+${fmt(n.reused * S.mul)} reused</span>`;
       cards.push(`<div class="fcard${it.d === 0 ? ' root' : ''}${n.raw ? ' leaf' : ''}" style="left:${it.x}px;top:${it.y}px;width:${W}px;height:${H}px"><a class="ftop" href="${link(n.key)}">${icon(n.key)}<span>${esc(iname(n.key))}</span><b>${rateTxt(n.key, n.rate)}</b></a><div class="fbot">${bottom}</div></div>`);
     }

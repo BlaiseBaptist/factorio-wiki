@@ -129,3 +129,13 @@ test('surplus is cracked only as far as needed, before more oil is refined', () 
   close(crafts(r, 'crack-light'), 9 / 20, 1e-6);
   close(rateIn(r.byproducts, 'fluid:light'), 45 - 13.5, 1e-6);
 });
+test('the order of the outputs does not change the result', () => {
+  const d = oil();
+  d.recipes.liquefy = { n: 'liquefy', t: 5, cats: ['crafting'], in: [['item:coal', 10], ['fluid:heavy', 25]], out: [['fluid:heavy', 90, 0], ['fluid:light', 20, 0], ['fluid:gas', 10, 0]], p: 0, mp: 3, o: 101, en: 1, main: null };
+  const targets = [{ key: 'fluid:heavy', rate: 25 }, { key: 'fluid:light', rate: 35 }, { key: 'fluid:gas', rate: 15 }];
+  for (const t of [targets, [...targets].reverse()]) {
+    const r = C.solve(d, { targets: t, recipes: { 'fluid:heavy': 'adv', 'fluid:light': 'adv', 'fluid:gas': 'liquefy' } });
+    close(crafts(r, 'adv'), 1, 1e-6);
+    assert.equal(crafts(r, 'liquefy'), 0);
+  }
+});

@@ -138,7 +138,8 @@
     if (!scale) return { crafts: {}, supply: {}, surplus: {} };
     const row = Object.fromEntries(keys.map((k, i) => [k, i]));
     // Each recipe runs exactly as much as one item it was chosen for needs, or not at all when byproducts already cover them.
-    // Usually there is one way to do that; where recipes share outputs, try each way until nothing is missing.
+    // Usually there is one way to do that; where recipes share outputs, take the way that misses least, then
+    // runs the fewest recipes (reuses the most), then needs the least raw input.
     const made = {};
     for (const u of Object.values(uses)) for (const k in u.net) if (u.net[k] > 0) made[k] = (made[k] || 0) + 1;
     const modes = Object.entries(uses).map(([id, u]) => [id, [...u.owns, ...(u.owns.every(k => made[k] > (u.net[k] > 0 ? 1 : 0)) ? [null] : [])]]);
@@ -153,17 +154,17 @@
       for (const k of spare) cols.push({ a: { [row[k]]: -1 }, cost: [0, 0, 0] });
       const x = simplex(cols, keys.map(k => (targets[k] || 0) / scale), keys.map((_, i) => ids.length + i));
       const read = (names, from, f = () => 1) => Object.fromEntries(names.map((k, i) => [k, x[from + i] > 1e-9 ? x[from + i] * scale / f(i) : 0]));
-      const supply = read(keys, ids.length), missing = [false, true].map(loop => sum(keys.filter(k => !isRaw(k) && looped.has(k) === loop), k => supply[k]));
-      return { crafts: read(ids, 0, i => size[i]), supply, surplus: read(spare, ids.length + keys.length), missing };
+      const supply = read(keys, ids.length), crafts = read(ids, 0, i => size[i]);
+      const from = f => sum(keys.filter(f), k => supply[k]) / scale;
+      const rank = [from(k => !isRaw(k) && !looped.has(k)), from(k => looped.has(k)), ids.filter(id => crafts[id] > 0).length, from(isRaw)];
+      return { crafts, supply, surplus: read(spare, ids.length + keys.length), rank };
     };
     let best = null;
     const total = Math.min(512, modes.reduce((n, [, m]) => n * m.length, 1));
     for (let n = 0; n < total; n++) {
       let c = n;
       const res = attempt(Object.fromEntries(modes.map(([id, m]) => { const v = m[c % m.length]; c = Math.floor(c / m.length); return [id, v]; })));
-      const gain = best ? [0, 1].map(t => best.missing[t] - res.missing[t]).find(d => Math.abs(d) > 1e-7 * scale) || 0 : 1;
-      if (gain > 0) best = res;
-      if (!best.missing[0] && !best.missing[1]) break;
+      if (!best || (best.rank.map((v, i) => v - res.rank[i]).find(d => Math.abs(d) > 1e-7) || 0) > 0) best = res;
     }
     return best;
   }
