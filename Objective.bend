@@ -19,7 +19,7 @@ import Base
 #   bonuses, allowed entities and waste rules. Startup transients and
 #   buffered stock never count as throughput.
 # - width and height measure the tight tile rectangle covering every
-#   entity's full collision box. items sums the items needed to build the
+#   entity's full collision box and every floor tile the blueprint places. items sums the items needed to build the
 #   blueprint: each entity, its modules and any other item it places.
 #   All three are derived from the blueprint, never reported scores.
 def is_minimal(

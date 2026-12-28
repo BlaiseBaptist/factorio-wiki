@@ -5,6 +5,7 @@ import ../tests/delivery.bend as D
 import ../Probe.bend as Probe
 import ../Generate.bend as G
 import ../Optimize.bend as Opt
+import ../Objective.bend as Objective
 import ../Search.bend as Search
 import ../Ceiling.bend as Ceiling
 
@@ -135,7 +136,7 @@ def output(result: Opt.result(Unit, Unit{}, placed, serves, wide, one, free)) ->
   {x == [42] : +List<U32>}
 
 def replaces_seed() -> output(Laws.generate(~Unit, ~(r => possible), ~(r => exact), Unit{}, placed, serves,
-    wide, one, free, {==}, 2n, 0n,
+    wide, one, free, q => {==}, 2n, 0n,
     ([99, 98], (Unit{}, {==}), Unit{}, {==}, {==}), (cap(0n), cap(1n), cap(2n)))):
   {==}
 
@@ -144,9 +145,74 @@ def free_tiles(x: +List<U32>, legal: Opt.legal(placed, wide, one, x)) -> Unit:
   Unit{}
 
 def priced_caps() -> output(Laws.generate(~Unit, ~(r => possible), ~(r => exact), Unit{}, placed, serves,
-    wide, one, free, {==}, 2n, 0n,
+    wide, one, free, q => {==}, 2n, 0n,
     ([99, 98], (Unit{}, {==}), Unit{}, {==}, {==}),
     Ceiling.caps(~placed, ~wide, ~one, ~free, ~0n, ~free_tiles, Unit, Unit{}, serves, 2n, 0n))):
+  {==}
+
+# One program, two requests: True needs one tile and False needs two. The same
+# compiled P and query must return a different optimum for each.
+def needs(r: Bool, x: +List<U32>) -> Type:
+  match r:
+    case True{}:
+      Unit
+    case False{}:
+      {Nat.is_lt(1n, Nat.mul(wide(x), 1n)) == True{} : Bool}
+
+def asked(r: Bool, a: Nat, c: Nat) -> Type:
+  Opt.feasible(Bool, r, placed, needs, wide, one, free, a, c)
+
+def asked_price(-r: Bool, -a: Nat, -c: Nat, witness: asked(r, a, 1n+c)) -> Empty:
+  (x, legal, runs, size, price) = witness
+  %Equal.sym(Nat, 1n+c, 0n, price) : D.zero(_)
+  Unit{}
+
+def asked_space(-r: Bool, -c: Nat, witness: asked(r, 0n, c)) -> Empty:
+  (x, (ok, nonempty), runs, size, price) = witness
+  D.no_tiles(Nat.mul(wide(x), 1n), size, nonempty)
+
+def too_small(-c: Nat, witness: asked(False{}, 1n, c)) -> Empty:
+  (x, legal, runs, size, price) = witness
+  Objective.false_true(
+    (%Equal.sym(Nat, 1n, Nat.mul(wide(x), 1n), size) : {Nat.is_lt(1n, _) == True{} : Bool}; runs))
+
+def asked_free(r: Bool, +k: Nat) -> G.decide(asked(r, 1n+k, 0n)):
+  match r:
+    case True{}:
+      Inl{(fill(1n+k), (Unit{}, {==}), Unit{}, area(1n+k), {==})}
+    case False{}:
+      match k:
+        case 0n:
+          Inr{p => too_small(0n, p)}
+        case 1n++j:
+          Inl{(fill(2n+j), (Unit{}, {==}), {==}, area(2n+j), {==})}
+
+def asked_exact(r: Bool, a: Nat, c: Nat) -> G.decide(asked(r, a, c)):
+  match a:
+    case 0n:
+      Inr{p => asked_space(r, c, p)}
+    case 1n++k:
+      match c:
+        case 0n:
+          asked_free(r, k)
+        case 1n+d:
+          Inr{p => asked_price(r, 1n+k, d, p)}
+
+def asked_cap(-r: Bool, a: Nat) -> G.bounds(asked(r), a):
+  (0n, d => p => asked_price(r, a, d, %Probe.identity(1n+d) : asked(r, a, _); p))
+
+def bytes(-r: Bool, result: Opt.result(Bool, r, placed, needs, wide, one, free)) -> +List<U32>:
+  (x, proof) = result
+  x
+
+def answer(+r: Bool, seed: asked(r, 3n, 0n)) -> +List<U32>:
+  bytes(r, Laws.generate(~Bool, ~asked, ~asked_exact, r, placed, needs, wide, one, free, q => {==}, 3n, 0n,
+    seed, (asked_cap(r, 0n), asked_cap(r, 1n), asked_cap(r, 2n), asked_cap(r, 3n))))
+
+def small_request() -> {answer(True{}, ([9, 8, 7], (Unit{}, {==}), Unit{}, {==}, {==})) == [42] : +List<U32>}:
+  {==}
+
+def large_request() -> {answer(False{}, ([9, 8, 7], (Unit{}, {==}), {==}, {==}, {==})) == [42, 42] : +List<U32>}:
   {==}
 
 # Two items on one tile: the ceiling at each area is twice the area.

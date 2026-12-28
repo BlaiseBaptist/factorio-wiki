@@ -7,7 +7,7 @@ import ./Search.bend as Search
 
 def Laws.generate(R, P, query, r, placed, serves, w, h, items, same, area, cost, seed, caps):
   Opt.certify(R, r, placed, serves, w, h, items,
-    (%same : Search.minimum(_)
+    (%same(r) : Search.minimum(_)
      G.minimize(~R, ~P, ~query, r, area, cost, seed, caps)))
 
 def Laws.order_refl(a, c):

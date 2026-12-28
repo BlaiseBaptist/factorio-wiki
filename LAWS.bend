@@ -40,7 +40,8 @@ law smaller_area:
 # One algorithm for all requests, not a certificate checker. The request r is
 # a runtime input, so one compiled program serves them all; P and query are
 # fixed at compile time but must handle every request. P(r, a, c) holds when
-# one blueprint of a tiles and c items serves r by itself. The other inputs
+# one blueprint of a tiles and c items serves r by itself; same ties P to the
+# model for every request, not only the one being run. The other inputs
 # contain feasibility evidence only: no optimum, shortlist or search trace.
 # The result is exactly one blueprint: there is no copy count to return, so
 # tiling cannot stand in for a layout that meets the whole request.
@@ -56,7 +57,7 @@ law generate:
   for w: +List<U32> -> Nat
   for h: +List<U32> -> Nat
   for items: +List<U32> -> Nat
-  for same: {P(r) == (a => c => Opt.feasible(R, r, placed, serves, w, h, items, a, c)) : Nat -> Nat -> Type}
+  for same: @q:R -> {P(q) == (a => c => Opt.feasible(R, q, placed, serves, w, h, items, a, c)) : Nat -> Nat -> Type}
   for +area: Nat
   for +cost: Nat
   for seed: P(r, area, cost)
