@@ -139,10 +139,10 @@
     const row = Object.fromEntries(keys.map((k, i) => [k, i]));
     // Each recipe runs exactly as much as one item it was chosen for needs, or not at all when byproducts already cover them.
     // Usually there is one way to do that; where recipes share outputs, take the way that misses least, then
-    // runs the fewest recipes (reuses the most), then needs the least raw input.
+    // runs the fewest recipes (reuses the most), then needs the least raw input. Sorted, so ties don't depend on the order of the outputs.
     const made = {};
     for (const u of Object.values(uses)) for (const k in u.net) if (u.net[k] > 0) made[k] = (made[k] || 0) + 1;
-    const modes = Object.entries(uses).map(([id, u]) => [id, [...u.owns, ...(u.owns.every(k => made[k] > (u.net[k] > 0 ? 1 : 0)) ? [null] : [])]]);
+    const modes = Object.entries(uses).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([id, u]) => [id, [...[...u.owns].sort(), ...(u.owns.every(k => made[k] > (u.net[k] > 0 ? 1 : 0)) ? [null] : [])]]);
     const looped = new Set(keys.filter(k => !isRaw(k) && inLoop(k)));
     const attempt = pick => {
       const ids = Object.keys(uses).filter(id => pick[id] !== null), exact = new Set(Object.values(pick));

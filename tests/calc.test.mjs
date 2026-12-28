@@ -138,4 +138,9 @@ test('the order of the outputs does not change the result', () => {
     close(crafts(r, 'adv'), 1, 1e-6);
     assert.equal(crafts(r, 'liquefy'), 0);
   }
+  // Both ways run one recipe on 150 raw units: a tie.
+  d.recipes.liquefy = { ...d.recipes.liquefy, in: [['item:coal', 10], ['fluid:heavy', 25], ['fluid:steam', 50]] };
+  const tied = [{ key: 'fluid:heavy', rate: 25 }, { key: 'fluid:gas', rate: 25 }];
+  const [a, b] = [tied, [...tied].reverse()].map(t => C.solve(d, { targets: t, recipes: { 'fluid:heavy': 'adv', 'fluid:gas': 'liquefy' } }));
+  for (const id of ['adv', 'liquefy']) close(crafts(a, id), crafts(b, id), 1e-6);
 });
