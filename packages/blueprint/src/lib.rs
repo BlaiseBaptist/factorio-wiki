@@ -77,10 +77,6 @@ fn arrange(req: &Request, both: &[bool], row: f64) -> Result<Layout, String> {
     if plan.units.is_empty() {
         return Err("there is nothing to build".into());
     }
-    // Splitting into units rounds machines up more often than the estimate.
-    let count = |u: &units::Unit| (u.crafts / req.stages[u.stage].speed - 1e-9).ceil();
-    let machines: f64 = plan.units.iter().map(count).sum();
-    too_big(machines)?;
     let mut cache: BTreeMap<(usize, u64), usize> = BTreeMap::new();
     let mut choices: Vec<Vec<block::Choice>> = Vec::new();
     for (i, u) in plan.units.iter().enumerate() {
@@ -135,10 +131,18 @@ fn arrange(req: &Request, both: &[bool], row: f64) -> Result<Layout, String> {
             }
         }
     }
-    best.ok_or_else(|| match fault.as_str() {
+    let best = best.ok_or_else(|| match fault.as_str() {
         "" => "the belts and pipes between the machines could not be routed".into(),
         f => format!("no layout passed the final check ({f})"),
-    })
+    })?;
+    // Splitting into units and rows adds machines to the estimate.
+    too_big(
+        best.ents
+            .iter()
+            .filter(|e| matches!(e.kind, Kind::Machine { .. }))
+            .count() as f64,
+    )?;
+    Ok(best)
 }
 
 /// The JSON answer for the page: the blueprint string, what to draw and where everything enters and leaves.

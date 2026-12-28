@@ -66,7 +66,7 @@
         }
         for (const at of [bp.where[`recipe:${rid}`], bp.where[`machine:${mid}`]]) if (at) {
           places = places ? places.filter(p => at.includes(p)) : at;
-          if (!places.length) why ||= `no planet can make all of this together; tick “supplied” for ${name(key)}, or for what else is tied to one planet`;
+          if (!places.length) why ||= `no planet can make all of this together; ${opts.targets.some(t => t.key === key) ? `remove ${name(key)} from the outputs, or pick another recipe or machine for it` : `tick “supplied” for ${name(key)}, or for what else is tied to one planet`}`;
         }
         stages.push(st); open.add(key);
         for (const f of inputs) {
