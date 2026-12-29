@@ -31,13 +31,16 @@ cat > vendor/factorio/mods/mod-list.json <<'JSON'
 JSON
 DUMP=vendor/factorio/script-output/data-raw-dump.json
 if [[ "$(cat vendor/dump.version 2>/dev/null)" != "$VER" || ! -s "$DUMP" ]]; then
-  DOCKER=(docker --context colima)
-  if ! "${DOCKER[@]}" info >/dev/null 2>&1; then
+  DOCKER=(docker)
+  [[ "$(uname)" == Darwin ]] && DOCKER=(docker --context colima)
+  # On Linux the container's root would own the dump, and the next update couldn't replace it.
+  AS=(); [[ "$(uname)" == Linux ]] && AS=(--user "$(id -u):$(id -g)")
+  if [[ "$(uname)" == Darwin ]] && ! "${DOCKER[@]}" info >/dev/null 2>&1; then
     echo "starting colima"; colima start >/dev/null 2>&1 || true
   fi
   echo "dumping data.raw (linux/amd64 container)"
   rm -f "$DUMP"
-  "${DOCKER[@]}" run --rm --platform linux/amd64 -v "$PWD/vendor/factorio:/factorio" debian:stable-slim /factorio/bin/x64/factorio --dump-data
+  "${DOCKER[@]}" run --rm ${AS[@]+"${AS[@]}"} --platform linux/amd64 -v "$PWD/vendor/factorio:/factorio" debian:stable-slim /factorio/bin/x64/factorio --dump-data
   [[ -s "$DUMP" ]] || { echo "dump failed" >&2; exit 1; }
   echo "$VER" > vendor/dump.version
 fi

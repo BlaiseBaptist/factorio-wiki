@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Runs generated blueprints in the real game: node tests/blueprint-sim/run.mjs [all | item[,item…]@rate[:{options}] …]
-// Needs ./build.sh first (the game in vendor/, the site and the generator) and docker with colima.
+// Needs ./build.sh first (the game in vendor/, the site and the generator) and docker (colima on a Mac).
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -59,7 +59,7 @@ async function run(list, n) {
 F="/factorio/bin/x64/factorio -c /tmp/c.ini --mod-directory /mods"
 $F --create /tmp/w/m.zip > /out/log 2>&1; $F --benchmark /tmp/w/m.zip --benchmark-ticks ${+WARM + +MEASURE + 10} >> /out/log 2>&1
 cp /tmp/w/script-output/results.json /out/`;
-  await new Promise(done => spawn('docker', ['--context', 'colima', 'run', '--rm', '--platform', 'linux/amd64', '-v', `${ROOT}/vendor/factorio:/factorio:ro`, '-v', `${mods}:/mods`, '-v', `${out}:/out`, 'debian:stable-slim', 'sh', '-c', sh], { stdio: 'inherit' }).on('exit', done));
+  await new Promise(done => spawn('docker', [...(process.platform === 'darwin' ? ['--context', 'colima'] : []), 'run', '--rm', '--platform', 'linux/amd64', '-v', `${ROOT}/vendor/factorio:/factorio:ro`, '-v', `${mods}:/mods`, '-v', `${out}:/out`, 'debian:stable-slim', 'sh', '-c', sh], { stdio: 'inherit' }).on('exit', done));
   if (!fs.existsSync(path.join(out, 'results.json'))) throw new Error(`the game wrote no results:\n${fs.readFileSync(path.join(out, 'log'), 'utf8').split('\n').slice(-25).join('\n')}`);
   return JSON.parse(fs.readFileSync(path.join(out, 'results.json')));
 }
