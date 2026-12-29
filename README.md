@@ -16,7 +16,7 @@ Space Age content carries a purple **Space Age** badge. Search is client-side.
 1. Resolve the version from `https://factorio.com/api/latest-releases` (`stable.headless`), or `$FACTORIO_VERSION`.
 2. Download the Linux headless build into `vendor/factorio` when `vendor/VERSION` changes.
 3. Write `mod-list.json` enabling base, elevated-rails, quality, recycler and space-age.
-4. Dump `data.raw` with `docker --context colima run --platform linux/amd64 ... factorio --dump-data` (starts colima if needed) to
+4. Dump `data.raw` with `docker run --platform linux/amd64 ... factorio --dump-data` (through colima on a Mac) to
    `vendor/factorio/script-output/data-raw-dump.json`. We re-dump only when the version changes or the dump is missing.
 5. Run `OUT=build/next node gen/gen.mjs`, then swap `build/next` into `build/site`.
 
@@ -62,9 +62,9 @@ Defaults live in `gen/config.mjs`.
   only, no directory listings or dotfiles, custom 404, conservative security headers (CSP allows only same-origin assets). Any
   non-default port or host turns on the dev theme in `hosting/dev-theme.css` (`--dev` / `--prod` force it, as do `WIKI_DEV` / `DEV`).
   The default port is in `hosting/serve.conf`.
-- `./deploy.sh` fast-forwards `main` to `origin/main`, runs `build.sh`, installs or kickstarts `com.blaise.factorio-wiki.serve` and checks
+- `./deploy.sh` fast-forwards `main` to `origin/main`, runs `build.sh`, installs the systemd units from `hosting/`, restarts `factorio-wiki.service` and checks
   `127.0.0.1:8749`.
-- launchd jobs in `hosting/`: `com.blaise.factorio-wiki.serve` (server) and `com.blaise.factorio-wiki.build` (nightly rebuild, 05:47).
+- systemd user units on war, from `hosting/`: `factorio-wiki.service` (server) and `factorio-wiki-build.timer` (nightly rebuild, 05:47).
 
 ## Blueprint laws (offline)
 
@@ -89,8 +89,9 @@ yet, and the site does not use these files.
 
 ## Hosting: one Tailscale node per wiki
 
-Tailscale can't make subdomains under one machine's name, so every wiki is its own userspace `tailscaled` node on blaises-mini
-(`hosting/com.blaise.tailscaled-<name>.plist`, state in `~/.local/state/ts-<name>`). blaises-mini itself has no public Funnel.
+Tailscale can't make subdomains under one machine's name, so every wiki is its own userspace `tailscaled` node on war
+(`wiki-tailscaled@NAME.service`, a template in mindustry-wiki's `hosting/`, with state in `~/.local/state/ts-NAME`). That state
+can't be copied between macOS and Linux: Tailscale rejects it, so register a new node instead.
 
 Each node's Funnel points straight at that wiki's server:
 
@@ -99,13 +100,13 @@ Each node's Funnel points straight at that wiki's server:
 | Factorio (this repo) | <https://factorio.tail2b35ba.ts.net> | 127.0.0.1:8749 |
 | Mindustry | <https://mindustry.tail2b35ba.ts.net> | 127.0.0.1:8747 |
 | shapez.io | <https://shapez.tail2b35ba.ts.net> | 127.0.0.1:8750 |
-| Space Engineers | <https://space-engineers.tail2b35ba.ts.net> | 127.0.0.1:8751 |
+| Space Engineers | <https://space-engineers.tail2b35ba.ts.net> | 127.0.0.1:8755 |
 | Space Engineers 2 | <https://space-engineers-2.tail2b35ba.ts.net> | 127.0.0.1:8752 |
 | shapez 2 | <https://shapez2.tail2b35ba.ts.net> | 127.0.0.1:8753 |
 | Elden Ring Nightreign | <https://nightreign.tail2b35ba.ts.net> | 127.0.0.1:8754 |
 
-To add a wiki: serve it on its own port, copy a `com.blaise.tailscaled-*.plist` under the new name into `~/Library/LaunchAgents`
-and bootstrap it, then run `hosting/join-tailnet.sh NAME PORT` and open the login URL it prints. Add the wiki to `gen/wikis.mjs`
+To add a wiki: serve it on its own port, run `hosting/join-tailnet.sh NAME PORT` on war
+and open the login URL it prints. Add the wiki to `gen/wikis.mjs`
 in mindustry-wiki and sync (below).
 
 ## Shared files

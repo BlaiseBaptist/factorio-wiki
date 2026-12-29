@@ -1,0 +1,13 @@
+[Unit]
+Description=Factorio wiki server
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/factorio-wiki
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/factorio-wiki/packages/wiki-serve/target/release/wiki-serve 8749 %h/factorio-wiki/build/site
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
