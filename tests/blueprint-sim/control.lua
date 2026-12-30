@@ -76,13 +76,14 @@ local function build(i, c)
   for _, p in pairs(c.ports) do
     local e = s.find_entities_filtered { position = { p.x + 0.5 + dx, p.y + 0.5 + dy }, radius = 0.2, type = { "transport-belt", "underground-belt", "splitter", "pipe", "pipe-to-ground" } }[1]
     if not e then fail("nothing at the port for " .. p.name)
-    else ports[#ports + 1] = { e = e, role = p.role, fluid = p.fluid, name = p.name, rate = p.rate, meter = p.meter, tokens = 0, count = 0 } end
+    else ports[#ports + 1] = { e = e, role = p.role, fluid = p.fluid, name = p.name, rate = p.rate, stack = p.stack, meter = p.meter, tokens = 0, count = 0 } end
   end
   return { errors = errors, ports = ports, built = built, surface = s }
 end
 
 script.on_init(function()
   for _, r in pairs(game.forces.player.recipes) do r.enabled = true end
+  game.forces.player.belt_stack_size_bonus = cases.stack - 1
   storage.runs = {}
   for i, c in ipairs(cases.list) do
     local ok, r = pcall(build, i, c)
@@ -113,10 +114,10 @@ local function serve(p, measuring)
   for l = 1, 2 do
     local line = e.get_transport_line(l)
     if p.role == "in" then
-      if most >= 1 and line.can_insert_at_back() and line.insert_at_back({ name = p.name, count = 1 }, 1) then
-        most = most - 1
-        if metered then p.tokens = p.tokens - 1 end
-        if measuring then p.count = p.count + 1 end
+      if most >= p.stack and line.can_insert_at_back() and line.insert_at_back({ name = p.name, count = p.stack }, p.stack) then
+        most = most - p.stack
+        if metered then p.tokens = p.tokens - p.stack end
+        if measuring then p.count = p.count + p.stack end
       end
     else
       for _, it in pairs(line.get_contents()) do

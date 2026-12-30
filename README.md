@@ -35,9 +35,14 @@ the request, and `packages/blueprint` (Rust, compiled to WebAssembly) lays it ou
 The search is a heuristic, so layouts work but are not the smallest possible. Every layout is checked before it is shown, and the
 page says why when there is none.
 
+- **Stacking**: belts are planned with up to four items in one place (`stack` in the page's URL lowers it). Stack inserters are used where
+  a product would not fit on one lane otherwise, and where one replaces several other inserters; their hand size is set to the stack
+  height. Inlets marked as stacked need a belt that arrives stacked. If no stacked layout works, unstacked belts are tried.
 - `build.sh` needs `rustup target add wasm32-unknown-unknown`.
 - `node tests/blueprint-sim/run.mjs [item@rate ...]` places blueprints in the real game (docker, after `build.sh`) and measures what
-  comes out. Set `WARM` (ticks) higher for chains with a lot of fluid to fill.
+  comes out. Set `WARM` (ticks) higher for chains with a lot of fluid or long belts to fill
+  (stacked utility science needs 700000), and
+  `STACK` (1 to 4) for how high research lets belts stack.
 - Not supported: beacons, quality modules, rocket silos and more than 1500 machines. Mining is not included: ore comes in on belts.
   Byproducts leave through outlets of their own instead of being reused, so a blueprint can take in more than the chain shows.
 

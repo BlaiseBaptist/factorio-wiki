@@ -31,6 +31,9 @@ pub struct Request {
     /// Inserters reaching the near belt, slowest first, and the far belt.
     pub near: Vec<Arm>,
     pub far: Vec<Arm>,
+    /// The inserter that stacks items on belts; absent when nothing is stacked. Its `rate` is in swings.
+    #[serde(default)]
+    pub stacker: Option<Arm>,
     pub pole: Pole,
     /// Tiles from one end of a pipe-to-ground pair to the other.
     pub pipe_reach: i32,
@@ -53,6 +56,33 @@ pub struct BeltTier {
     pub rate: f64,
     /// Tiles from an underground entrance to its exit.
     pub reach: i32,
+}
+
+/// Inserters leave small gaps, so an output lane is not planned to its limit.
+pub const FILL: f64 = 0.95;
+
+impl BeltTier {
+    /// Items per second inserters can put on one lane without stacking.
+    pub fn lane(&self) -> f64 {
+        self.rate / 2.0 * FILL
+    }
+}
+
+impl Request {
+    /// How high a flow can be stacked on a belt.
+    pub fn height(&self, f: &Flow) -> u32 {
+        if self.stacker.is_some() {
+            f.stack.max(1)
+        } else {
+            1
+        }
+    }
+
+    /// Whether a product made at this rate must leave stacked. A belt that is not stacked never holds more
+    /// than one lane's worth, so it can also be squeezed onto one lane further on.
+    pub fn stacked(&self, f: &Flow, rate: f64) -> bool {
+        self.height(f) > 1 && rate > self.belt.lane() * (1.0 + 1e-9)
+    }
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -108,6 +138,9 @@ pub struct Flow {
     /// Fluid connections of the unrotated machine for this flow.
     #[serde(default)]
     pub ports: Vec<Conn>,
+    /// How many of this item fit in one place on a belt.
+    #[serde(default)]
+    pub stack: u32,
 }
 
 impl Flow {
@@ -137,6 +170,8 @@ pub enum Kind {
     },
     Inserter {
         filter: Option<String>,
+        /// Hand size to set, for inserters that stack.
+        hand: Option<u32>,
     },
     Belt,
     /// `true` for the entrance.
@@ -174,6 +209,9 @@ pub struct Port {
     pub role: Role,
     pub key: String,
     pub rate: f64,
+    /// For an inlet, how high items must be stacked for the belt to carry the rate; for an outlet, how
+    /// high they come out.
+    pub stack: u32,
     pub x: i32,
     pub y: i32,
     /// Side of the blueprint the port opens to.

@@ -71,6 +71,8 @@ fn belts(req: &Request, l: &Layout, grid: &HashMap<(i32, i32), usize>) -> Result
     let solid = |f: &&Flow| !f.fluid();
     let mut fed: Vec<Vec<usize>> = vec![vec![]; l.ents.len()];
     let mut emptied: Vec<BTreeSet<String>> = vec![BTreeSet::new(); l.ents.len()];
+    // Belts that receive items one at a time, from an inserter that does not stack.
+    let mut loose: Vec<usize> = Vec::new();
     for p in l
         .ports
         .iter()
@@ -79,7 +81,9 @@ fn belts(req: &Request, l: &Layout, grid: &HashMap<(i32, i32), usize>) -> Result
         work.push((find(p.x, p.y, &p.key)?, p.key.clone()));
     }
     for e in &l.ents {
-        let Kind::Inserter { filter } = &e.kind else { continue };
+        let Kind::Inserter { filter, .. } = &e.kind else {
+            continue;
+        };
         let far = if req.far.iter().any(|a| a.name == e.name) { 2 } else { 1 };
         let (dx, dy) = step(e.d);
         let from = at(e.x + dx * far, e.y + dy * far).ok_or("inserter picks up from nothing")?;
@@ -93,6 +97,9 @@ fn belts(req: &Request, l: &Layout, grid: &HashMap<(i32, i32), usize>) -> Result
                     None => return Err("unfiltered inserter on a machine with several products".into()),
                 };
                 emptied[from].insert(key.clone());
+                if req.stacker.as_ref().is_none_or(|a| a.name != e.name) {
+                    loose.push(to);
+                }
                 work.push((to, key));
             }
             (_, Kind::Machine { .. }) if is_belt(from) => fed[to].push(from),
@@ -102,6 +109,17 @@ fn belts(req: &Request, l: &Layout, grid: &HashMap<(i32, i32), usize>) -> Result
     while let Some((i, key)) = work.pop() {
         if carries[i].insert(key.clone()) {
             work.extend(next[i].iter().map(|&j| (j, key.clone())));
+        }
+    }
+    let mut flat = vec![false; l.ents.len()];
+    while let Some(i) = loose.pop() {
+        if !std::mem::replace(&mut flat[i], true) {
+            loose.extend(&next[i]);
+        }
+    }
+    for p in l.ports.iter().filter(|p| !p.key.starts_with("fluid:")) {
+        if p.rate > req.belt.rate * p.stack as f64 * (1.0 + 1e-6) {
+            return Err(format!("{} is more than its belt carries", p.key));
         }
     }
     for (i, e) in l.ents.iter().enumerate() {
@@ -131,6 +149,9 @@ fn belts(req: &Request, l: &Layout, grid: &HashMap<(i32, i32), usize>) -> Result
         let i = find(p.x, p.y, &p.key)?;
         if carries[i].len() != 1 || !carries[i].contains(&p.key) || l.ents[i].d != p.side {
             return Err(format!("outlet for {} carries {:?}", p.key, carries[i]));
+        }
+        if p.stack > 1 && flat[i] {
+            return Err(format!("some of the {} is not stacked", p.key));
         }
     }
     Ok(())
@@ -314,11 +335,49 @@ mod tests {
             .is_err(),
             "pipeline too long"
         );
+        assert!(
+            broken(&|l| l
+                .ports
+                .iter_mut()
+                .filter(|p| p.key == "item:gear")
+                .for_each(|p| p.rate = 16.0)),
+            "more than a belt carries"
+        );
         // Taking away any one belt leaves something without its items, or an outlet dry.
         let at_end = |e: &Ent| good.ports.iter().any(|p| (p.x, p.y) == (e.x, e.y));
         for i in (0..good.ents.len()).filter(|&i| matches!(good.ents[i].kind, Kind::Under(_)) || at_end(&good.ents[i]))
         {
             assert!(broken(&|l| l.ents[i].kind = Kind::Pole), "belt {i} missing");
         }
+    }
+
+    #[test]
+    fn rejects_a_stacked_outlet_with_one_inserter_that_does_not_stack() {
+        let mut req = request();
+        req.stacker = Some(Arm {
+            name: "stacker".into(),
+            rate: 2.16,
+        });
+        for st in &mut req.stages {
+            st.crafts *= 5.0;
+            st.inputs.iter_mut().chain(&mut st.outputs).for_each(|f| f.stack = 4);
+        }
+        req.targets[0].rate *= 5.0;
+        let mut l = crate::solve(&req).unwrap();
+        assert_eq!(check(&req, &l), Ok(()));
+        assert!(l.ports.iter().any(|p| p.role == Role::Out && p.stack == 4));
+        let machine_at = |x: i32, y: i32| {
+            let inside = |e: &&Ent| x >= e.x && x < e.x + e.w && y >= e.y && y < e.y + e.h;
+            l.ents
+                .iter()
+                .find(inside)
+                .is_some_and(|e| matches!(e.kind, Kind::Machine { stage: 0 }))
+        };
+        let arm = l.ents.iter().position(|e| {
+            let (dx, dy) = step(e.d);
+            e.name == "stacker" && machine_at(e.x + dx, e.y + dy)
+        });
+        l.ents[arm.unwrap()].name = "fast".into();
+        assert!(check(&req, &l).unwrap_err().contains("not stacked"));
     }
 }

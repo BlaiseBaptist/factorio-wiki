@@ -86,6 +86,51 @@ test('supplied items are inlets, burners get fuel and the belt choice is kept', 
   assert.ok(!c.ents.some(([n]) => n === 'transport-belt'));
 });
 
+const stacking = () => { const d = structuredClone(data); d.bp.stacker = { name: 'stack-inserter', rate: 2.16, max: 4, research: [] }; d.bp.small = {}; return d; };
+const stackAsk = (d, key, rate, more = {}) => B.firstAnswer(generate, B.buildRequests(C, d, { targets: [{ key, rate }], ...more }, [2, 1, 28], 60).requests);
+
+test('stacked belts carry several times as much, so fewer of them are needed', () => {
+  const d = stacking(), solid = a => a.ports.filter(p => p.key.startsWith('item:'));
+  const a = stackAsk(d, 'item:gear', 20, { belt: 0 }), flat = stackAsk(d, 'item:gear', 20, { belt: 0, stack: 1 });
+  for (const x of [a, flat]) {
+    assert.equal(x.why, undefined);
+    close(total(x, 'out', 'item:gear'), 20);
+    close(total(x, 'in', 'item:ore'), 40);
+    for (const p of x.ports) assert.ok(p.rate <= 15 * p.stack + 1e-9, `${p.rate}/s stacked ${p.stack} high`);
+  }
+  assert.ok(solid(a).length < solid(flat).length, `${solid(a).length} belts, ${solid(flat).length} without stacking`);
+  assert.equal(a.ports.find(p => p.role === 'out').stack, 4);
+  assert.equal(a.ports.find(p => p.role === 'in').stack, 3, 'an inlet asks for no more stacking than it needs');
+  const arms = x => decode(x.blueprint).entities.filter(e => e.name === 'stack-inserter');
+  assert.ok(arms(a).length && arms(a).every(e => e.override_stack_size === 4));
+  assert.equal(arms(flat).length, 0);
+  assert.ok(flat.ports.every(p => p.stack === 1));
+  // Automatic picks the slowest belt that is enough once stacked.
+  assert.equal(stackAsk(d, 'item:gear', 20).belt, 'transport-belt');
+  assert.equal(stackAsk(d, 'item:gear', 12, { stack: 1 }).belt, 'fast-transport-belt');
+});
+
+test('port labels match the belts: outlets as their inserters fill them, inlets never above the limit', () => {
+  const d = stacking();
+  // Few, fast machines: stack inserters save inserters here, though the belt would carry the rate without them.
+  d.machines.assembler.s = 6;
+  const a = stackAsk(d, 'item:gear', 5, { belt: 0, raw: { 'item:plate': true } });
+  assert.ok(decode(a.blueprint).entities.some(e => e.name === 'stack-inserter'));
+  assert.equal(a.ports.find(p => p.role === 'out').stack, 4);
+  const b = stackAsk(d, 'item:gear', 30.00000002, { belt: 0, raw: { 'item:plate': true } });
+  assert.ok(b.ports.every(p => p.stack <= 4));
+});
+
+test('stacking stops at the chosen height and at what an item allows', () => {
+  const d = stacking(), two = stackAsk(d, 'item:gear', 12, { belt: 0, stack: 2 });
+  assert.ok(decode(two.blueprint).entities.filter(e => e.name === 'stack-inserter').every(e => e.override_stack_size === 2));
+  assert.ok(two.ports.every(p => p.stack <= 2) && two.ports.some(p => p.stack === 2));
+  d.bp.small['item:gear'] = 1;
+  const a = stackAsk(d, 'item:gear', 20, { belt: 0 }), outs = a.ports.filter(p => p.role === 'out');
+  assert.equal(a.why, undefined);
+  assert.ok(outs.length > 1 && outs.every(p => p.stack === 1 && p.rate <= 15));
+});
+
 test('byproducts leave through spare outlets instead of standing in for a recipe', () => {
   const d = structuredClone(data);
   d.items['item:mix'] = { n: 'mix' }; d.items['item:scrap'] = { n: 'scrap' };

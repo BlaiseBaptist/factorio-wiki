@@ -25,6 +25,17 @@ pub struct Net {
     pub ext_in: f64,
     pub ext_out: f64,
     pub byproduct: bool,
+    /// How high items from outside must be stacked.
+    pub stack: u32,
+}
+
+/// What a stage's blocks can put on its output belts.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Yield {
+    /// Two rows of machines, one for each lane.
+    pub both_lanes: bool,
+    /// The most crafts per second whose products fit.
+    pub crafts: f64,
 }
 
 pub struct Plan {
@@ -36,8 +47,6 @@ pub struct Plan {
 
 /// Belts next to one row of machines: two on each side.
 pub const ROW_BELTS: usize = 4;
-/// Inserters leave small gaps, so an output lane is not planned to its limit.
-pub const FILL: f64 = 0.95;
 
 fn solids(flows: &[Flow]) -> Vec<usize> {
     (0..flows.len()).filter(|&i| !flows[i].fluid()).collect()
@@ -82,9 +91,9 @@ fn order(req: &Request) -> Result<Vec<usize>, String> {
     Ok(out)
 }
 
-/// `both_lanes[s]`: whether a stage can put its solid product on both lanes of its belt.
+/// `yields[s]`: what a stage's blocks can put on its output belts.
 /// `row`: the longest row of machines wanted, in tiles. Units get smaller to keep to it where they can.
-pub fn plan(req: &Request, both_lanes: &[bool], row: f64) -> Result<Plan, String> {
+pub fn plan(req: &Request, yields: &[Yield], row: f64) -> Result<Plan, String> {
     let belt = req.belt.rate;
     let order = order(req)?;
     let mut pairs = Vec::new();
@@ -100,20 +109,14 @@ pub fn plan(req: &Request, both_lanes: &[bool], row: f64) -> Result<Plan, String
         let mut c = f64::INFINITY;
         for i in solids(&st.inputs) {
             let f = &st.inputs[i];
-            let mut line: f64 = if pairs[s].iter().any(|&(a, b)| a == i || b == i) {
-                belt / 2.0
-            } else {
-                belt
-            };
+            let paired = pairs[s].iter().any(|&(a, b)| a == i || b == i);
+            let mut line = belt * req.height(f) as f64 / if paired { 2.0 } else { 1.0 };
             if let Some(p) = f.from {
                 line = line.min(cap[p] * req.stages[p].outputs[0].amount);
             }
             c = c.min(line / f.amount);
         }
-        for i in solids(&st.outputs) {
-            c = c.min(belt * FILL * if both_lanes[s] { 1.0 } else { 0.5 } / st.outputs[i].amount);
-        }
-        cap[s] = c;
+        cap[s] = c.min(yields[s].crafts);
     }
 
     let mut units: Vec<Unit> = Vec::new();
@@ -126,6 +129,7 @@ pub fn plan(req: &Request, both_lanes: &[bool], row: f64) -> Result<Plan, String
         ext_in: 0.0,
         ext_out: 0.0,
         byproduct: false,
+        stack: 1,
     };
     // Consumers waiting for each stage's product: a unit input, or part of a target.
     let mut wants: Vec<Vec<(Option<Io>, f64)>> = vec![Vec::new(); req.stages.len()];
@@ -151,7 +155,7 @@ pub fn plan(req: &Request, both_lanes: &[bool], row: f64) -> Result<Plan, String
             continue;
         }
         let machine = &req.machines[&st.machine];
-        let short = row / machine.w as f64 * if both_lanes[s] { 2.0 } else { 1.0 } * st.speed;
+        let short = row / machine.w as f64 * if yields[s].both_lanes { 2.0 } else { 1.0 } * st.speed;
         // Groups of consumers, each fed by one unit.
         let mut groups: Vec<(f64, Vec<Option<Io>>, f64)> = Vec::new();
         if out.fluid() {
@@ -246,7 +250,9 @@ pub fn plan(req: &Request, both_lanes: &[bool], row: f64) -> Result<Plan, String
         sinks.sort_by(|a, b| b.1.total_cmp(&a.1));
         let first = nets.len();
         for (io, r) in sinks {
-            let n = match (first..nets.len()).find(|&n| nets[n].ext_in + r <= belt * (1.0 + 1e-9)) {
+            let s = units[io.0].stage;
+            let most = belt * req.height(&req.stages[s].inputs[io.1]) as f64;
+            let n = match (first..nets.len()).find(|&n| nets[n].ext_in + r <= most * (1.0 + 1e-9)) {
                 Some(n) => n,
                 None => {
                     nets.push(net(&key));
@@ -254,6 +260,11 @@ pub fn plan(req: &Request, both_lanes: &[bool], row: f64) -> Result<Plan, String
                 }
             };
             nets[n].ext_in += r;
+            // What shares a belt has one lane of it.
+            let paired = pairs[s].iter().any(|&(a, b)| a == io.1 || b == io.1);
+            let high = |rate: f64, room: f64| (rate / room / (1.0 + 2e-9)).ceil() as u32;
+            let own = if paired { high(r, belt / 2.0) } else { 1 };
+            nets[n].stack = nets[n].stack.max(own).max(high(nets[n].ext_in, belt));
             nets[n].sinks.push(io);
         }
     }

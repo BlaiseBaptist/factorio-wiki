@@ -20,7 +20,8 @@
   const resChip = k => `<a class="chip" href="${link(k)}">${icon(k)}<span>${esc(iname(k))}</span></a>`;
 
   // ---- state; target rates are per second internally, the URL and inputs use the chosen unit ----
-  const S = { targets: [], mul: 60, module: '', bn: 0, bm: '', q: 0, machines: {}, recipes: {}, raw: {}, recipeMachine: {}, view: 'list', belt: null };
+  const S = { targets: [], mul: 60, module: '', bn: 0, bm: '', q: 0, machines: {}, recipes: {}, raw: {}, recipeMachine: {}, view: 'list', belt: null, stack: null };
+  const stacker = data.bp && data.bp.stacker;
   const normKey = k => (k.includes(':') ? k : 'item:' + k);
   {
     const h = new URLSearchParams(location.hash.slice(1));
@@ -36,6 +37,8 @@
     if (h.get('view') === 'tree') S.view = 'tree';
     const belt = data.bp ? data.bp.belts.findIndex(b => b.belt === h.get('belt')) : -1;
     if (belt >= 0) S.belt = belt;
+    const stack = +h.get('stack');
+    if (stacker && stack >= 1 && stack < stacker.max && Number.isInteger(stack)) S.stack = stack;
   }
   const urlNum = v => String(+(+v).toFixed(4));
   const saveHash = () => {
@@ -46,6 +49,7 @@
     if (S.module) p.set('mod', S.module); if (S.bn) p.set('bn', S.bn); if (S.bm) p.set('bm', S.bm); if (S.q) p.set('q', S.q);
     if (S.view === 'tree') p.set('view', 'tree');
     if (S.belt != null) p.set('belt', data.bp.belts[S.belt].belt);
+    if (S.stack != null) p.set('stack', S.stack);
     history.replaceState(null, '', '#' + p);
   };
   const unitLbl = k => S.mul === 60 ? '/min' : isFluid(k) ? 'units/s' : '/s';
@@ -202,7 +206,7 @@ ${S.targets.length > 1 ? `<button type="button" class="t-del" data-ti="${i}" ari
 <div class="sumcard"><h3>Power</h3><div class="big">⚡ ${mw(res.power)}<small> electric</small></div>
 ${res.raw.length ? `<h3>Raw inputs</h3>${res.raw.map(x => `<div class="sline">${resChip(x.key)}<b>${rateTxt(x.key, x.rate)}</b></div>`).join('')}` : ''}
 ${res.byproducts.length ? `<h3>Byproducts</h3>${res.byproducts.map(b => `<div class="sline">${resChip(b.key)}<b>${rateTxt(b.key, b.rate)}</b></div>`).join('')}` : ''}</div></div>
-${data.bp ? `<div class="bp-row"><button type="button" id="c-bp-btn" class="bp-btn">📐 Make a blueprint</button><label class="bp-opt">Belts <select id="c-belt"><option value="">Automatic</option>${data.bp.belts.map((b, i) => `<option value="${i}"${S.belt === i ? ' selected' : ''}>${esc(b.n)}</option>`).join('')}</select></label></div><div id="c-bp" aria-live="polite"></div>` : ''}
+${data.bp ? `<div class="bp-row"><button type="button" id="c-bp-btn" class="bp-btn">📐 Make a blueprint</button><label class="bp-opt">Belts <select id="c-belt"><option value="">Automatic</option>${data.bp.belts.map((b, i) => `<option value="${i}"${S.belt === i ? ' selected' : ''}>${esc(b.n)}</option>`).join('')}</select></label>${stacker ? `<label class="bp-opt">Stacking <select id="c-stack">${[...Array(stacker.max).keys()].map(i => stacker.max - i).map(n => `<option value="${n}"${(S.stack ?? stacker.max) === n ? ' selected' : ''}>${n > 1 ? `Up to ${n} high` : 'Off'}</option>`).join('')}</select></label>` : ''}</div><div id="c-bp" aria-live="polite"></div>` : ''}
 <div class="chain-head"><h2>Production chain</h2><div class="seg" id="c-view-seg"><button type="button" data-view="list" class="${S.view === 'tree' ? '' : 'on'}">☰ List</button><button type="button" data-view="tree" class="${S.view === 'tree' ? 'on' : ''}">⑂ Tree</button></div></div>
 ${S.view === 'tree' ? flowHtml(res.roots) : `<ul class="ctree">${S.targets.map((t, i) => t.rate > 0 ? nodeHtml(rootOf(res.roots, i), 0, i) : '').join('')}</ul>`}
 <p class="muted small">The chain uses its own byproducts first; only what is left over is listed as a byproduct. Fractional numbers in brackets show the exact need; build the rounded-up count.</p>`;
@@ -222,7 +226,7 @@ ${S.view === 'tree' ? flowHtml(res.roots) : `<ul class="ctree">${S.targets.map((
   function makeBlueprint() {
     stopBlueprint();
     const box = $('c-bp'), src = root.dataset.blueprintWorker;
-    const asked = window.FBlueprint.buildRequests(C, data, { ...solveOpts(), belt: S.belt }, data.version, S.mul);
+    const asked = window.FBlueprint.buildRequests(C, data, { ...solveOpts(), belt: S.belt, stack: S.stack }, data.version, S.mul);
     const refuse = why => { box.innerHTML = `<p class="bp-how"><b>No blueprint for this setup:</b> ${esc(why)}.</p>`; };
     if (asked.why) { refuse(asked.why); return; }
     box.innerHTML = '<p class="bp-how muted">Laying out the factory…</p>';
@@ -243,7 +247,7 @@ ${S.view === 'tree' ? flowHtml(res.roots) : `<ul class="ctree">${S.targets.map((
     for (const p of ports) total[p.role + p.key] = (total[p.role + p.key] || 0) + 1;
     return ports.map(p => {
       const k = p.role + p.key, n = seen[k] = (seen[k] || 0) + 1;
-      return { ...p, cls: ROLE[p.role][0], label: `${ROLE[p.role][1]} ${iname(p.key)}${total[k] > 1 ? ` ${n}` : ''}` };
+      return { ...p, cls: ROLE[p.role][0], label: `${ROLE[p.role][1]} ${iname(p.key)}${total[k] > 1 ? ` ${n}` : ''}${p.stack > 1 ? ` (stacked ×${p.stack})` : ''}` };
     });
   }
 
@@ -267,7 +271,7 @@ ${S.view === 'tree' ? flowHtml(res.roots) : `<ul class="ctree">${S.targets.map((
         art = beltTile(x, y, d, '#4a4030', `${chevron}<rect x="-15" y="${enter ? -16 : 6}" width="30" height="10" fill="#d8b04a"/>`);
       } else if (/belt$/.test(name)) art = beltTile(x, y, d, '#4a4030', chevron);
       else if (/inserter$/.test(name)) {
-        const long = /^long/.test(name), color = long ? '#d9534f' : /^fast/.test(name) ? '#5aa7e0' : '#e0a63a';
+        const long = /^long/.test(name), color = long ? '#d9534f' : /^stack/.test(name) ? '#8fce5a' : /^fast/.test(name) ? '#5aa7e0' : '#e0a63a';
         art = `<g transform="translate(${x * T + T / 2} ${y * T + T / 2}) rotate(${d * 90})" stroke="${color}" fill="${color}"><path d="M0 ${long ? -14 : -10}V8" stroke-width="5"/><path d="M-7 5L0 15L7 5z"/></g>`;
       } else if (name === 'pipe') art = `<rect x="${x * T + 6}" y="${y * T + 6}" width="20" height="20" rx="5" fill="#7f9bb0"/>` + [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([dx, dy], side) => a.open.has(`${x + dx},${y + dy},${(side + 2) % 4}`) ? `<rect x="${x * T + (dx ? (dx > 0 ? 20 : 0) : 10)}" y="${y * T + (dy ? (dy > 0 ? 20 : 0) : 10)}" width="12" height="12" fill="#7f9bb0"/>` : '').join('');
       else if (name === 'pipe-to-ground') art = `<g transform="translate(${x * T + T / 2} ${y * T + T / 2}) rotate(${d * 90})"><rect x="-6" y="-16" width="12" height="18" fill="#7f9bb0"/><rect x="-11" y="0" width="22" height="9" rx="2" fill="#4f6675"/></g>`;
@@ -310,10 +314,14 @@ ${S.view === 'tree' ? flowHtml(res.roots) : `<ul class="ctree">${S.targets.map((
     const list = (role, head) => { const l = ports.filter(p => p.role === role); return l.length ? `<div><h3>${head}</h3>${l.map(p => `<div class="sline">${chip(p)}<span class="muted small">${SIDES[p.side]} edge</span><b>${rateTxt(p.key, p.rate)}</b></div>`).join('')}</div>` : ''; };
     const counts = {};
     for (const [name] of a.ents) counts[name] = (counts[name] || 0) + 1;
+    const inward = ports.filter(p => p.role === 'in' && p.stack > 1), high = S.stack ?? (stacker ? stacker.max : 1);
+    let stacked = '';
+    if (counts['stack-inserter']) stacked += ` Stack inserters here work in hands of up to ${high}, so research ${stacker.research.slice(0, high - 1).map(esc).join(', ')} first.`;
+    if (inward.length) stacked += ` Inlets marked “stacked” only reach their rate if the belt you bring in is stacked at least that high, by stack inserters or big mining drills.`;
     const partIcon = id => { const p = data.machines[id] || data.bp.parts[id]; return p && p.ic ? `<img class="ic" src="${p.ic}" alt="">` : ''; };
     const partName = id => (data.machines[id] || data.bp.parts[id] || {}).n || id;
     box.innerHTML = `<div class="bp"><div class="bp-head"><b>${esc(a.title)}</b> <span class="muted">${a.w}×${a.h} tiles · ${a.ents.length} entities</span></div>
-<p class="bp-how">Place it once and connect any pole to your grid. Feed the ${chip({ cls: 'in', label: 'IN' })} belts and pipes at the rates below and collect from ${chip({ cls: 'out', label: 'OUT' })}.${ports.some(p => p.role === 'by') ? ` Keep ${chip({ cls: 'ex', label: 'SPARE' })} outlets flowing: if one backs up, the machines behind it stop.` : ''} Long chains take a while to fill their belts and pipes before they reach full speed.${req.notes.length ? ' ' + req.notes.map(esc).join(' ') : ''}</p>
+<p class="bp-how">Place it once and connect any pole to your grid. Feed the ${chip({ cls: 'in', label: 'IN' })} belts and pipes at the rates below and collect from ${chip({ cls: 'out', label: 'OUT' })}.${ports.some(p => p.role === 'by') ? ` Keep ${chip({ cls: 'ex', label: 'SPARE' })} outlets flowing: if one backs up, the machines behind it stop.` : ''} Long chains take a while to fill their belts and pipes before they reach full speed.${stacked}${req.notes.length ? ' ' + req.notes.map(esc).join(' ') : ''}</p>
 <div class="bp-ports">${list('in', 'Inlets')}${list('out', 'Outlets')}${list('by', 'Spare products')}</div>
 <div class="bp-actions"><button type="button" id="c-bp-copy">Copy blueprint string</button><a id="c-bp-open" target="_blank" rel="noopener">Open image</a><span class="muted small">In the game: Import string, in the shortcut bar.</span></div>
 <div class="bp-view" tabindex="0" role="img" aria-label="Layout of the blueprint"></div>
@@ -386,6 +394,7 @@ ${S.view === 'tree' ? flowHtml(res.roots) : `<ul class="ctree">${S.targets.map((
   root.addEventListener('change', ev => {
     const t = ev.target;
     if (t.id === 'c-belt') { S.belt = t.value === '' ? null : +t.value; saveHash(); if ($('c-bp').innerHTML) makeBlueprint(); return; }
+    if (t.id === 'c-stack') { S.stack = +t.value === stacker.max ? null : +t.value; saveHash(); if ($('c-bp').innerHTML) makeBlueprint(); return; }
     if (t.id === 'c-mod') S.module = t.value;
     else if (t.id === 'c-bm') S.bm = t.value;
     else if (t.dataset.cat) S.machines[t.dataset.cat] = t.value;

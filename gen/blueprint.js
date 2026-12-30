@@ -17,7 +17,8 @@
   }
 
   /**
-   * C: the calculator (gen/calc.js); opts: what `solve` takes, plus `belt` (index into data.bp.belts, or null for automatic).
+   * C: the calculator (gen/calc.js); opts: what `solve` takes, plus `belt` (index into data.bp.belts, or null for automatic)
+   * and `stack` (how high belts may be stacked; 1 for not at all, or null for as high as the game allows).
    * Returns { requests, notes }, the requests in the order to try them, or { why }.
    */
   function buildRequests(C, data, opts, version, unit) {
@@ -113,15 +114,23 @@
       machines: Object.fromEntries(stages.map(s => [s.machine, { w: bp.machines[s.machine].w, h: bp.machines[s.machine].h, electric: bp.machines[s.machine].electric }])),
       stages: stages.map(s => ({ ...s, inputs: s.inputs.map(f => ({ ...f, from: f.from ?? null })) })), targets,
     };
-    // Automatic: the slowest belt that carries every item inside the factory on one line, then faster ones.
-    let tiers = bp.belts;
-    if (opts.belt != null && bp.belts[opts.belt]) tiers = [bp.belts[opts.belt]];
-    else {
-      const most = Math.max(0, ...stages.flatMap(s => [...s.inputs, ...s.outputs].filter(f => !isFluid(f.key)).map(f => f.amount * s.crafts)));
-      const at = bp.belts.findIndex(b => b.rate * 0.95 >= most);
-      tiers = at < 0 ? bp.belts.slice(-1) : bp.belts.slice(at);
+    const most = bp.stacker ? Math.max(1, Math.min(bp.stacker.max, opts.stack ?? bp.stacker.max)) : 1;
+    const requests = [];
+    // If stacking leaves no room for some machine's inserters, plain belts may still work.
+    for (const high of most > 1 ? [most, 1] : [1]) {
+      const height = k => Math.min(high, (bp.small || {})[k] ?? high);
+      // Automatic: the slowest belt that carries every item inside the factory on one line, then faster ones.
+      let tiers = bp.belts;
+      if (opts.belt != null && bp.belts[opts.belt]) tiers = [bp.belts[opts.belt]];
+      else {
+        const places = Math.max(0, ...stages.flatMap(s => [...s.inputs, ...s.outputs].filter(f => !isFluid(f.key)).map(f => f.amount * s.crafts / height(f.key))));
+        const at = bp.belts.findIndex(b => b.rate * 0.95 >= places);
+        tiers = at < 0 ? bp.belts.slice(-1) : bp.belts.slice(at);
+      }
+      const stacking = high > 1 ? { stacker: { name: bp.stacker.name, rate: bp.stacker.rate }, stages: common.stages.map(s => ({ ...s, ...Object.fromEntries(['inputs', 'outputs'].map(side => [side, s[side].map(f => ({ ...f, stack: isFluid(f.key) ? 1 : height(f.key) }))])) })) } : {};
+      for (const { belt, underground, splitter, rate, reach } of tiers) requests.push({ ...common, ...stacking, belt: { belt, underground, splitter, rate, reach } });
     }
-    return { requests: tiers.map(({ belt, underground, splitter, rate, reach }) => ({ ...common, belt: { belt, underground, splitter, rate, reach } })), notes: [...new Set(notes)] };
+    return { requests, notes: [...new Set(notes)] };
   }
 
   /** Loads the generator; the result maps one request to one answer. */
