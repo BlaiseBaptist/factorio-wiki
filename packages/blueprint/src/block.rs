@@ -12,7 +12,7 @@
 //! East means away from the channel; placing the block on the left mirrors it.
 
 use crate::types::*;
-use crate::units::{Io, FILL};
+use crate::units::{Io, Yield};
 
 /// What a line of belt or pipe carries, as flow indices of the unit.
 #[derive(Clone, Debug, PartialEq)]
@@ -272,24 +272,55 @@ fn demand(st: &Stage, l: &Load) -> f64 {
     }
 }
 
+/// One kind of inserter beside a machine: its name, how many, and the hand size to set.
+type Arms = (String, usize, Option<u32>);
+
 /// The inserters a machine needs on one side, or `None` when they do not fit.
-/// `belts` is nearest first.
-fn arms(req: &Request, st: &Stage, belts: &[Load], room: usize, speed: f64) -> Option<Vec<(String, usize)>> {
+/// `belts` is nearest first; `n` machines share `crafts`.
+fn arms(req: &Request, st: &Stage, belts: &[Load], room: usize, crafts: f64, n: usize) -> Option<Vec<Arms>> {
     let mut left = room;
     let mut out = Vec::new();
     for (i, l) in belts.iter().enumerate() {
-        let need = demand(st, l) * speed;
+        let need = demand(st, l) * (crafts / n as f64);
         let kinds = if i == 0 { &req.near } else { &req.far };
-        let count = |a: &Arm| (need / a.rate - 1e-9).ceil().max(1.0) as usize;
-        let best = kinds.iter().min_by_key(|a| count(a))?;
-        let n = count(best);
-        if n > left {
+        let count = |rate: f64| (need / rate - 1e-9).ceil().max(1.0) as usize;
+        let must = must_stack(req, st, l, crafts);
+        let plain = kinds.iter().map(|a| (a.name.clone(), count(a.rate), None));
+        // It waits for a full hand of one item, so it cannot serve a belt that carries two.
+        let stacker = match (&req.stacker, l) {
+            (Some(a), Load::Out(f)) if i == 0 => Some((a, req.height(&st.outputs[*f]))),
+            (Some(a), Load::In(v)) if i == 0 && v.len() == 1 => Some((a, req.height(&st.inputs[v[0]]))),
+            _ => None,
+        };
+        let stacker = stacker
+            .filter(|s| s.1 > 1)
+            .map(|(a, h)| (a.name.clone(), count(a.rate * h as f64), Some(h)));
+        let best = plain.filter(|_| !must).chain(stacker).min_by_key(|a| a.1)?;
+        if best.1 > left {
             return None;
         }
-        left -= n;
-        out.push((best.name.clone(), n));
+        left -= best.1;
+        out.push(best);
     }
     Some(out)
+}
+
+/// Whether a line is a product that has to be stacked to fit on its belt.
+fn must_stack(req: &Request, st: &Stage, l: &Load, crafts: f64) -> bool {
+    matches!(l, Load::Out(i) if req.stacked(&st.outputs[*i], st.outputs[*i].amount * crafts))
+}
+
+/// Whether every row of machines has this product's belt next to it, where inserters can stack.
+fn beside(cfg: &Config, l: &Load) -> bool {
+    cfg.a.belts.first() == Some(l) || (cfg.b.belts.first() == Some(l) && (!cfg.double || cfg.b.belts.len() == 1))
+}
+
+/// Free columns for inserters on one side of a machine.
+fn room(st: &Stage, m: &Machine, side: &Side, cfg: &Config) -> usize {
+    match side_rows(side, cfg.flank).first() {
+        Some(Row::Slot) => m.w as usize - pipe_cols(st, m, side, cfg.rot).len(),
+        _ => 0,
+    }
 }
 
 struct Draft {
@@ -334,19 +365,15 @@ fn reversed(b: &[Load]) -> Vec<Load> {
 /// Sizes a configuration without building it.
 fn draft(req: &Request, st: &Stage, crafts: f64, cfg: Config) -> Option<Draft> {
     let m = &req.machines[&st.machine];
-    let direct_only = |s: &Side| side_rows(s, cfg.flank).first().is_none_or(|r| !matches!(r, Row::Slot));
-    let room = |s: &Side| {
-        if direct_only(s) {
-            0
-        } else {
-            m.w as usize - pipe_cols(st, m, s, cfg.rot).len()
-        }
-    };
+    let belts = || cfg.a.belts.iter().chain(&cfg.b.belts);
+    if belts().any(|l| must_stack(req, st, l, crafts) && !beside(&cfg, l)) {
+        return None;
+    }
+    let (room_a, room_b) = (room(st, m, &cfg.a, &cfg), room(st, m, &cfg.b, &cfg));
     let fits = |n: usize| {
-        let v = crafts / n as f64;
-        arms(req, st, &cfg.a.belts, room(&cfg.a), v).is_some()
-            && arms(req, st, &cfg.b.belts, room(&cfg.b), v).is_some()
-            && (!cfg.double || arms(req, st, &reversed(&cfg.b.belts), room(&cfg.b), v).is_some())
+        arms(req, st, &cfg.a.belts, room_a, crafts, n).is_some()
+            && arms(req, st, &cfg.b.belts, room_b, crafts, n).is_some()
+            && (!cfg.double || arms(req, st, &reversed(&cfg.b.belts), room_b, crafts, n).is_some())
     };
     let mut n = (crafts / st.speed - 1e-9)
         .ceil()
@@ -358,10 +385,15 @@ fn draft(req: &Request, st: &Stage, crafts: f64, cfg: Config) -> Option<Draft> {
         }
     }
     // Inserters fill only the far lane, so each row of machines gets one lane of the output belt.
-    let lane = req.belt.rate / 2.0 * FILL * (1.0 + 1e-9);
-    for l in cfg.a.belts.iter().chain(&cfg.b.belts) {
-        if let Load::Out(_) = l {
+    for l in belts() {
+        if let Load::Out(i) = l {
             let rate = demand(st, l) * crafts;
+            let high = if must_stack(req, st, l, crafts) {
+                req.height(&st.outputs[*i])
+            } else {
+                1
+            };
+            let lane = req.belt.lane() * high as f64 * (1.0 + 1e-9);
             if !cfg.double && rate > lane {
                 return None;
             }
@@ -428,7 +460,16 @@ impl Builder<'_> {
     }
 
     /// Inserters and pipes on one side of a row of machines starting at `edge`, going `dir` (N or S).
-    fn side(&mut self, side: &Side, belts: &[Load], dir: u8, edge: i32, us: &[i32], rot: u8, v: f64) -> Option<()> {
+    fn side(
+        &mut self,
+        side: &Side,
+        belts: &[Load],
+        dir: u8,
+        edge: i32,
+        us: &[i32],
+        rot: u8,
+        share: (f64, usize),
+    ) -> Option<()> {
         let rows = side_rows(side, self.cfg.flank);
         let at = |i: usize| edge + if dir == N { -1 - i as i32 } else { i as i32 };
         let find = |want: &dyn Fn(&Row) -> bool| rows.iter().position(want).map(at);
@@ -480,10 +521,10 @@ impl Builder<'_> {
             return Some(());
         }
         let free: Vec<i32> = (0..w).rev().filter(|c| !taken.contains(c)).collect();
-        let arms = arms(self.req, self.st, belts, free.len(), v)?;
+        let arms = arms(self.req, self.st, belts, free.len(), share.0, share.1)?;
         let filter = self.st.outputs.iter().filter(|o| !o.fluid()).count() > 1;
         let mut slot = 0;
-        for (i, (name, count)) in arms.iter().enumerate() {
+        for (i, (name, count, hand)) in arms.iter().enumerate() {
             let row = at(1 + i);
             let line = self.line(row, belts[i].clone());
             for _ in 0..*count {
@@ -493,7 +534,7 @@ impl Builder<'_> {
                         Load::Out(o) => (opp(dir), filter.then(|| self.st.outputs[*o].key[5..].to_string())),
                         _ => (dir, None),
                     };
-                    self.put(name, u, at(0), d, Kind::Inserter { filter: f });
+                    self.put(name, u, at(0), d, Kind::Inserter { filter: f, hand: *hand });
                     self.lines[line].cols.push(u);
                 }
                 slot += 1;
@@ -515,7 +556,7 @@ fn build(req: &Request, st: &Stage, stage: usize, crafts: f64, d: &Draft, left: 
         ents: vec![],
         lines: vec![],
     };
-    let v = crafts / d.n as f64;
+    let v = (crafts, d.n);
     let (ra, rb) = (
         side_rows(&cfg.a, cfg.flank).len() as i32,
         side_rows(&cfg.b, cfg.flank).len() as i32,
@@ -705,9 +746,35 @@ pub fn choices(req: &Request, stage: usize, crafts: f64, pairs: &[(usize, usize)
     out
 }
 
-/// Whether a stage has a two-row block, which fills both lanes of its output belt.
-pub fn both_lanes(req: &Request, stage: usize, pairs: &[(usize, usize)]) -> bool {
-    configs(req, &req.stages[stage], pairs).iter().any(|c| c.double)
+/// What a stage's blocks can put on its output belts. Two rows of machines fill both lanes.
+pub fn yields(req: &Request, stage: usize, pairs: &[(usize, usize)]) -> Yield {
+    let st = &req.stages[stage];
+    let m = &req.machines[&st.machine];
+    let mut best = Yield::default();
+    for cfg in configs(req, st, pairs) {
+        best.both_lanes |= cfg.double;
+        let fits = |s: &Side| s.belts.len() <= room(st, m, s, &cfg);
+        if req.stacker.is_some() && !(fits(&cfg.a) && fits(&cfg.b)) {
+            continue;
+        }
+        let lanes = if cfg.double { 2.0 } else { 1.0 };
+        let mut crafts = f64::INFINITY;
+        for l in cfg.a.belts.iter().chain(&cfg.b.belts) {
+            let Load::Out(i) = l else { continue };
+            let f = &st.outputs[*i];
+            let lanes = match req.height(f) {
+                1 => lanes,
+                h if beside(&cfg, l) => lanes * h as f64,
+                _ => 1.0,
+            };
+            crafts = crafts.min(req.belt.lane() * lanes / f.amount);
+        }
+        best.crafts = best.crafts.max(crafts);
+    }
+    if best.crafts == 0.0 {
+        best.crafts = req.belt.lane() / st.outputs.iter().map(|f| f.amount).fold(1e-9, f64::max);
+    }
+    best
 }
 
 /// The lines of a block carrying a unit's flow.

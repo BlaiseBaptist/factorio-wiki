@@ -40,12 +40,17 @@ pub fn blueprint(req: &Request, l: &Layout) -> Value {
                     );
                 }
             }
-            Kind::Inserter { filter: Some(f) } => {
-                o.insert("use_filters".into(), json!(true));
-                o.insert(
-                    "filters".into(),
-                    json!([{ "index": 1, "name": f, "quality": "normal", "comparator": "=" }]),
-                );
+            Kind::Inserter { filter, hand } => {
+                if let Some(f) = filter {
+                    o.insert("use_filters".into(), json!(true));
+                    o.insert(
+                        "filters".into(),
+                        json!([{ "index": 1, "name": f, "quality": "normal", "comparator": "=" }]),
+                    );
+                }
+                if let Some(n) = hand {
+                    o.insert("override_stack_size".into(), json!(n));
+                }
             }
             Kind::Under(enter) => {
                 o.insert("type".into(), json!(if *enter { "input" } else { "output" }));

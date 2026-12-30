@@ -22,6 +22,13 @@ function blueprintData(M, machines, recipes, iconUrl) {
     rate: proto(`${p}transport-belt`).speed * 480, reach: proto(`${p}underground-belt`).max_distance,
   }));
   const arms = ids => ids.filter(proto).map(id => ({ name: id, rate: +(proto(id).rotation_speed * 60 * ARM_MARGIN).toFixed(4) }));
+  // Stack inserters put several items in one place on a belt: one more than the research bonuses add up to.
+  const stack = proto('stack-inserter'), research = [];
+  if (stack) for (const t of Object.values(M.raw.technology ?? {})) for (const e of Array.isArray(t.effects) ? t.effects : []) if (e.type === 'belt-stack-size-bonus') for (let n = 0; n < e.modifier; n++) research.push([t, M.techs.get(t.name)?.title ?? t.name]);
+  // The technology that unlocks the inserter comes first, then the levels in order.
+  research.sort(([a], [b]) => (b.name === 'stack-inserter') - (a.name === 'stack-inserter') || a.name.localeCompare(b.name));
+  const highest = Math.min(stack?.max_belt_stack_size ?? 1, research.length + 1);
+  const stacker = highest > 1 ? { ...arms(['stack-inserter'])[0], max: highest, research: research.slice(0, highest - 1).map(t => t[1]) } : null;
   const pole = proto('medium-electric-pole'), pipe = proto('pipe-to-ground');
   if (!belts.length || !pole || !pipe) return null;
   const shape = {};
@@ -49,12 +56,13 @@ function blueprintData(M, machines, recipes, iconUrl) {
     if (rules?.length) where[`${kind}:${id}`] = places.filter(([, has]) => rules.every(c => has[c.property] >= (c.min ?? -Infinity) && has[c.property] <= (c.max ?? Infinity))).map(p => p[0]);
   }
   return {
+    stacker, small: Object.fromEntries([...M.items.values()].filter(i => i.stack < highest).map(i => [`item:${i.id}`, i.stack])),
     where, belts, near: arms(['inserter', 'fast-inserter']), far: arms(['long-handed-inserter']), machines: shape, boxes,
     pole: { name: 'medium-electric-pole', supply: Math.floor(pole.supply_area_distance), wire: pole.maximum_wire_distance },
     pipeReach: pipe.fluid_box.pipe_connections.find(c => c.max_underground_distance)?.max_underground_distance ?? 10,
     // A pipeline longer than this stops working; some is left for the pipes that connect to it.
     pipeExtent: (M.raw['utility-constants']?.default?.default_pipeline_extent ?? 320) - 40,
-    parts: Object.fromEntries([...belts.flatMap(b => [b.belt, b.underground, b.splitter]), 'inserter', 'fast-inserter', 'long-handed-inserter', 'medium-electric-pole', 'pipe', 'pipe-to-ground']
+    parts: Object.fromEntries([...belts.flatMap(b => [b.belt, b.underground, b.splitter]), 'inserter', 'fast-inserter', 'long-handed-inserter', ...(stacker ? ['stack-inserter'] : []), 'medium-electric-pole', 'pipe', 'pipe-to-ground']
       .map(id => [id, { n: M.entities.get(id)?.title ?? id, ic: iconUrl('entity', id) }])),
     spoils: [...M.items.values()].filter(i => i.spoilTicks).map(i => `item:${i.id}`),
   };

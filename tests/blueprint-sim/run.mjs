@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Runs generated blueprints in the real game: node tests/blueprint-sim/run.mjs [all | item[,item…]@rate[:{options}] …]
+// STACK is how high the simulated research stacks belts (1 to 4); blueprints are asked for the same.
 // Needs ./build.sh first (the game in vendor/, the site and the generator) and docker (colima on a Mac).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,7 +11,7 @@ const C = loadScript('gen/calc.js'), B = loadScript('gen/blueprint.js');
 const data = JSON.parse(fs.readFileSync(path.join(ROOT, 'build/site/calc-data.json')));
 const generate = await B.loadGenerator(fs.readFileSync(path.join(ROOT, 'packages/blueprint/target/wasm32-unknown-unknown/release/blueprint.wasm')));
 const version = fs.readFileSync(path.join(ROOT, 'vendor/VERSION'), 'utf8').trim().split('.').map(Number);
-const { WARM = 36000, MEASURE = 7200, JOBS = 8, SHARE = 0.97 } = process.env;
+const { WARM = 36000, MEASURE = 7200, JOBS = 8, SHARE = 0.97, STACK = 4 } = process.env;
 
 // A spread of chains, sizes, machines, modules and belts. The ones that hold a lot of fluid need WARM=216000 to settle.
 const DEFAULT = [
@@ -35,7 +36,7 @@ const cases = [], refused = [];
 for (const spec of specs) {
   const [, keys, rate, extra] = spec.match(/^([^@]+)@([\d.]+)(?::(.*))?$/);
   const targets = keys.split(',').map(k => ({ key: k.includes(':') ? k : `item:${k}`, rate: +rate }));
-  const asked = B.buildRequests(C, data, { targets, ...(extra ? JSON.parse(extra) : {}) }, version, 60);
+  const asked = B.buildRequests(C, data, { targets, stack: +STACK, ...(extra ? JSON.parse(extra) : {}) }, version, 60);
   const t0 = Date.now();
   const a = asked.why ? asked : B.firstAnswer(generate, asked.requests);
   if (a.why) { refused.push([spec, a.why]); continue; }
@@ -53,7 +54,7 @@ async function run(list, n) {
   fs.mkdirSync(path.join(mods, 'bpsim_1.0.0'), { recursive: true });
   fs.mkdirSync(out);
   for (const f of ['info.json', 'control.lua']) fs.copyFileSync(path.join(ROOT, 'tests/blueprint-sim', f), path.join(mods, 'bpsim_1.0.0', f));
-  fs.writeFileSync(path.join(mods, 'bpsim_1.0.0/cases.lua'), `return {warm=${WARM},measure=${MEASURE},list=${lua(list.map(({ name, bp, w, h, count, ports }) => ({ name, bp, w, h, count, ports })))}}`);
+  fs.writeFileSync(path.join(mods, 'bpsim_1.0.0/cases.lua'), `return {warm=${WARM},measure=${MEASURE},stack=${STACK},list=${lua(list.map(({ name, bp, w, h, count, ports }) => ({ name, bp, w, h, count, ports })))}}`);
   fs.writeFileSync(path.join(mods, 'mod-list.json'), JSON.stringify({ mods: ['base', 'elevated-rails', 'quality', 'recycler', 'space-age', 'bpsim'].map(name => ({ name, enabled: true })) }));
   const sh = `mkdir -p /tmp/w && printf '[path]\\nread-data=/factorio/data\\nwrite-data=/tmp/w\\n' > /tmp/c.ini
 F="/factorio/bin/x64/factorio -c /tmp/c.ini --mod-directory /mods"

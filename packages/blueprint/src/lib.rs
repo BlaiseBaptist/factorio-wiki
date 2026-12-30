@@ -55,25 +55,28 @@ pub fn solve(req: &Request) -> Result<Layout, String> {
     }
     let machines: f64 = req.stages.iter().map(|s| (s.crafts / s.speed).ceil()).sum();
     too_big(machines)?;
-    let both: Vec<bool> = (0..req.stages.len())
-        .map(|s| units::lane_pairs(&req.stages[s]).is_some_and(|p| block::both_lanes(req, s, &p)))
+    let yields: Vec<units::Yield> = (0..req.stages.len())
+        .map(|s| {
+            // `plan` refuses a stage with too many ingredients, so its yield does not matter.
+            units::lane_pairs(&req.stages[s]).map_or(units::Yield::default(), |p| block::yields(req, s, &p))
+        })
         .collect();
-    let first = arrange(req, &both, f64::INFINITY);
+    let first = arrange(req, &yields, f64::INFINITY);
     // Long rows leave gaps beside short ones and can outgrow a pipeline, so then try shorter rows.
     let row = match &first {
         Ok(l) if l.w <= l.h * 3 / 2 => return first,
         Ok(l) => ((l.w * l.h) as f64).sqrt(),
         Err(_) => 100.0,
     };
-    match (first, arrange(req, &both, row)) {
+    match (first, arrange(req, &yields, row)) {
         (Ok(a), Ok(b)) => Ok(if b.w * b.h < a.w * a.h { b } else { a }),
         (Err(_), Ok(b)) => Ok(b),
         (first, _) => first,
     }
 }
 
-fn arrange(req: &Request, both: &[bool], row: f64) -> Result<Layout, String> {
-    let plan = units::plan(req, both, row)?;
+fn arrange(req: &Request, yields: &[units::Yield], row: f64) -> Result<Layout, String> {
+    let plan = units::plan(req, yields, row)?;
     if plan.units.is_empty() {
         return Err("there is nothing to build".into());
     }
