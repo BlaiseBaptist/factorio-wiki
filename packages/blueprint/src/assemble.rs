@@ -1,7 +1,7 @@
 //! Turns a placement into a finished layout: draws every block's lines, routes the channel, places the
 //! last poles and strings the wires.
 
-use crate::block::{Block, Choice, Load};
+use crate::block::{lines_of, Block, Choice, Load};
 use crate::place::{net_lines, Placement};
 use crate::route::{Net as RNet, Piece, Route, Router};
 use crate::types::*;
@@ -161,6 +161,13 @@ pub fn finish(
         (_, true) => Role::By,
         _ => Role::Out,
     };
+    let stack = |n: &Net| match n.sources.first() {
+        Some(&io) if !n.fluid => {
+            let b = block(io.0);
+            lines_of(b, false, io).find_map(|l| b.lines[l].stack).unwrap_or(1)
+        }
+        _ => n.stack,
+    };
     // Mean height of a net's lines, to choose which lane each item takes.
     let mean = |n: usize| {
         let (l, _) = net_lines(&plan.nets[n], &block);
@@ -198,7 +205,7 @@ pub fn finish(
                     role: role(net),
                     key: net.key.clone(),
                     rate,
-                    stack: net.stack,
+                    stack: stack(net),
                     x,
                     y,
                     side: turn(E),
@@ -318,7 +325,7 @@ pub fn finish(
                 role: role(net),
                 key: net.key.clone(),
                 rate,
-                stack: net.stack,
+                stack: stack(net),
                 x: p.left_w + at.0,
                 y: at.1,
                 side,

@@ -110,6 +110,17 @@ test('stacked belts carry several times as much, so fewer of them are needed', (
   assert.equal(stackAsk(d, 'item:gear', 12, { stack: 1 }).belt, 'fast-transport-belt');
 });
 
+test('port labels match the belts: outlets as their inserters fill them, inlets never above the limit', () => {
+  const d = stacking();
+  // Few, fast machines: stack inserters save inserters here, though the belt would carry the rate without them.
+  d.machines.assembler.s = 6;
+  const a = stackAsk(d, 'item:gear', 5, { belt: 0, raw: { 'item:plate': true } });
+  assert.ok(decode(a.blueprint).entities.some(e => e.name === 'stack-inserter'));
+  assert.equal(a.ports.find(p => p.role === 'out').stack, 4);
+  const b = stackAsk(d, 'item:gear', 30.00000002, { belt: 0, raw: { 'item:plate': true } });
+  assert.ok(b.ports.every(p => p.stack <= 4));
+});
+
 test('stacking stops at the chosen height and at what an item allows', () => {
   const d = stacking(), two = stackAsk(d, 'item:gear', 12, { belt: 0, stack: 2 });
   assert.ok(decode(two.blueprint).entities.filter(e => e.name === 'stack-inserter').every(e => e.override_stack_size === 2));

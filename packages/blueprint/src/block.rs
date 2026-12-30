@@ -28,6 +28,8 @@ pub enum Load {
 pub struct Line {
     pub row: i32,
     pub load: Load,
+    /// How high every inserter that fills this line stacks.
+    pub stack: Option<u32>,
     /// Columns that must touch this line.
     pub cols: Vec<i32>,
 }
@@ -452,6 +454,7 @@ impl Builder<'_> {
                 self.lines.push(Line {
                     row,
                     load,
+                    stack: None,
                     cols: vec![],
                 });
                 self.lines.len() - 1
@@ -527,6 +530,8 @@ impl Builder<'_> {
         for (i, (name, count, hand)) in arms.iter().enumerate() {
             let row = at(1 + i);
             let line = self.line(row, belts[i].clone());
+            let high = hand.unwrap_or(1);
+            self.lines[line].stack = Some(self.lines[line].stack.map_or(high, |s| s.min(high)));
             for _ in 0..*count {
                 for &u0 in us {
                     let u = u0 + free[slot];

@@ -25,7 +25,7 @@ pub struct Net {
     pub ext_in: f64,
     pub ext_out: f64,
     pub byproduct: bool,
-    /// How high items must be stacked (from outside) or are stacked (from inside).
+    /// How high items from outside must be stacked.
     pub stack: u32,
 }
 
@@ -131,7 +131,6 @@ pub fn plan(req: &Request, yields: &[Yield], row: f64) -> Result<Plan, String> {
         byproduct: false,
         stack: 1,
     };
-    let made_stack = |f: &Flow, rate: f64| if req.stacked(f, rate) { req.height(f) } else { 1 };
     // Consumers waiting for each stage's product: a unit input, or part of a target.
     let mut wants: Vec<Vec<(Option<Io>, f64)>> = vec![Vec::new(); req.stages.len()];
     let mut outside: Vec<(String, Vec<(Io, f64)>)> = Vec::new();
@@ -210,7 +209,6 @@ pub fn plan(req: &Request, yields: &[Yield], row: f64) -> Result<Plan, String> {
                     sources: vec![(u, 0)],
                     sinks: g.1.iter().flatten().copied().collect(),
                     ext_out: g.2,
-                    stack: made_stack(out, g.0),
                     ..net(&out.key)
                 });
             }
@@ -230,7 +228,6 @@ pub fn plan(req: &Request, yields: &[Yield], row: f64) -> Result<Plan, String> {
                 sources: us.iter().map(|&u| (u, i)).collect(),
                 ext_out: us.iter().map(|&u| rate(u)).sum(),
                 byproduct: true,
-                stack: us.iter().map(|&u| made_stack(f, rate(u))).max().unwrap_or(1),
                 ..net(&f.key)
             };
             if f.fluid() {
@@ -265,7 +262,7 @@ pub fn plan(req: &Request, yields: &[Yield], row: f64) -> Result<Plan, String> {
             nets[n].ext_in += r;
             // What shares a belt has one lane of it.
             let paired = pairs[s].iter().any(|&(a, b)| a == io.1 || b == io.1);
-            let high = |rate: f64, room: f64| (rate / room - 1e-9).ceil() as u32;
+            let high = |rate: f64, room: f64| (rate / room / (1.0 + 2e-9)).ceil() as u32;
             let own = if paired { high(r, belt / 2.0) } else { 1 };
             nets[n].stack = nets[n].stack.max(own).max(high(nets[n].ext_in, belt));
             nets[n].sinks.push(io);
